@@ -1,8 +1,10 @@
 
 1 - Jogar
 
-2 - Configurações 
+2 - Minijogos
 
-3 - Créditos.txt
+3 - Configurações 
 
-4 - Sair
+4 - Créditos.txt
+
+5 - Sair
