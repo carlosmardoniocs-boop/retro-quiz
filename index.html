@@ -104,7 +104,7 @@
 </head>
 <body class="tema-fosforo">
 <div id="tela"></div>
-<midi-player id="trilha" loop style="display:none"></midi-player>
+<midi-player id="trilha" loop sound-font style="display:none"></midi-player>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -141,7 +141,7 @@
 <script>
 const LARGURA = 38;
 
-const CONFIG = { velocidade: 18, velocidadeChave: "media", tema: "fosforo", som: true, onda: "square" };
+const CONFIG = { velocidade: 18, velocidadeChave: "media", tema: "fosforo", som: true, onda: "square", volumeTrilha: "medio" };
 
 const TEMAS = [
   { chave: "fosforo", nome: "Fósforo Verde" },
@@ -222,6 +222,22 @@ async function carregarTrilhas() {
   }
 }
 
+const VOLUMES_TRILHA = [
+  { chave: "baixo", nome: "Baixo", db: -20 },
+  { chave: "medio", nome: "Médio", db: -12 },
+  { chave: "alto", nome: "Alto", db: -6 },
+];
+
+function aplicarVolumeTrilha() {
+  try {
+    const T = window.Tone;
+    if (!T) return;
+    const destino = T.Destination || (T.getDestination && T.getDestination());
+    const v = VOLUMES_TRILHA.find(x => x.chave === CONFIG.volumeTrilha) || VOLUMES_TRILHA[1];
+    if (destino && destino.volume) destino.volume.value = v.db;
+  } catch (e) {}
+}
+
 function aplicarTrilha() {
   const player = document.getElementById("trilha");
   try { player.stop(); } catch (e) {}
@@ -230,6 +246,7 @@ function aplicarTrilha() {
   } else {
     player.loop = true;
     player.src = "trilhas/" + listaTrilhas[indiceTrilha];
+    aplicarVolumeTrilha();
   }
 }
 
@@ -242,6 +259,7 @@ const elementoTrilha = document.getElementById("trilha");
 if (elementoTrilha) {
   elementoTrilha.addEventListener("load", () => {
     if (indiceTrilha !== 0) {
+      aplicarVolumeTrilha();
       try { elementoTrilha.start(); } catch (e) {}
     }
   });
@@ -444,9 +462,11 @@ function carregarQuestoes(texto) {
       questao = { textos: [], item: "", alternativas: [], resposta: "" };
       marcador = "";
     } else if (linha === "TEXTO:") {
+      if (questao.resposta !== "") { if (questao.item !== "") questoes.push(questao); questao = { textos: [], item: "", alternativas: [], resposta: "" }; }
       marcador = "texto";
       questao.textos.push("");
     } else if (linha === "ITEM:") {
+      if (questao.resposta !== "") { if (questao.item !== "") questoes.push(questao); questao = { textos: [], item: "", alternativas: [], resposta: "" }; }
       marcador = "item";
       questao.item = "";
     } else if (padraoAlternativa.test(linha)) {
@@ -471,7 +491,7 @@ function carregarQuestoes(texto) {
         const i = questao.alternativas.length - 1;
         questao.alternativas[i].texto = questao.alternativas[i].texto === "" ? linha : questao.alternativas[i].texto + "\n" + linha;
       } else if (marcador === "resposta") {
-        questao.resposta = questao.resposta === "" ? linha : questao.resposta + "\n" + linha;
+        if (questao.resposta === "") questao.resposta = linha;
       }
     }
   }
@@ -858,6 +878,7 @@ async function telaIntro() {
     document.addEventListener("click", () => {
       iniciarAudio();
       try { if (window.Tone) Tone.start(); } catch (e) {}
+      aplicarVolumeTrilha();
       resolver();
     }, { once: true });
   });
@@ -1085,6 +1106,26 @@ async function telaEspera() {
   } catch (e) { telaCategorias(); }
 }
 
+let ordemMenuCache = null;
+function chaveMenu(linha) {
+  const t = linha.replace(/^\s*\d+\s*[-.)]\s*/, "").trim().toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  if (t.startsWith("jogar")) return "jogar";
+  if (t.startsWith("minijogo") || t.startsWith("mini jogo")) return "minijogos";
+  if (t.startsWith("config")) return "configuracoes";
+  if (t.startsWith("credito")) return "creditos";
+  if (t.startsWith("sair") || t.startsWith("trocar")) return "sair";
+  return null;
+}
+async function ordemDoMenu() {
+  if (ordemMenuCache) return ordemMenuCache;
+  const padrao = ["jogar", "configuracoes", "minijogos", "creditos", "sair"];
+  let ordem = [];
+  try {
+    for (const l of await buscarLista("telas/menu.txt")) { const k = chaveMenu(l); if (k && !ordem.includes(k)) ordem.push(k); }
+  } catch (e) { ordem = []; }
+  return (ordemMenuCache = ordem.length ? ordem : padrao);
+}
+
 async function telaMenu() {
   const corpo = cabecalho("Menu");
   if (ALUNO_ATUAL) {
@@ -1093,13 +1134,18 @@ async function telaMenu() {
     quemEsta.textContent = "logado como: " + ALUNO_ATUAL;
     corpo.appendChild(quemEsta);
   }
-  const btnJogar = criarBotao('<span class="rotulo">›</span>Jogar', jogarOuEsperar);
-  corpo.appendChild(btnJogar);
-  salaBloqueada().then(b => { if (b) btnJogar.innerHTML = '<span class="rotulo">›</span>Jogar [aguardando o professor]'; });
-  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Configurações', telaConfiguracoes));
-  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Minijogos', () => telaMinijogos("menu")));
-  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Créditos', telaCreditos));
-  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Trocar de usuário', sairDaSessao));
+  const itens = {
+    jogar: () => {
+      const b = criarBotao('<span class="rotulo">›</span>Jogar', jogarOuEsperar);
+      salaBloqueada().then(x => { if (x) b.innerHTML = '<span class="rotulo">›</span>Jogar [aguardando o professor]'; });
+      return b;
+    },
+    configuracoes: () => criarBotao('<span class="rotulo">›</span>Configurações', telaConfiguracoes),
+    minijogos: () => criarBotao('<span class="rotulo">›</span>Minijogos', () => telaMinijogos("menu")),
+    creditos: () => criarBotao('<span class="rotulo">›</span>Créditos', telaCreditos),
+    sair: () => criarBotao('<span class="rotulo">›</span>Trocar de usuário', sairDaSessao),
+  };
+  for (const chave of await ordemDoMenu()) corpo.appendChild(itens[chave]());
 }
 
 async function telaConfiguracoes() {
@@ -1165,6 +1211,11 @@ async function telaConfiguracoes() {
     toqueInicialX = null;
   });
   corpo.appendChild(linhaTrilha);
+
+  titulo("Volume da trilha:");
+  for (const v of VOLUMES_TRILHA) {
+    corpo.appendChild(criarBotao(v.nome, () => { CONFIG.volumeTrilha = v.chave; aplicarVolumeTrilha(); telaConfiguracoes(); }, CONFIG.volumeTrilha === v.chave));
+  }
 
   corpo.appendChild(criarBotao("Voltar", telaMenu));
 }
