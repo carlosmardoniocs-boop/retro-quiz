@@ -9,7 +9,7 @@ window.telaProfessor = function () {
   corpo.appendChild(criarBotao("Sair do painel", telaLogin));
   const versao = document.createElement("p");
   versao.className = "rodape-dica";
-  versao.textContent = "painel v10 (sala de espera)";
+  versao.textContent = "painel v11 (minijogos)";
   corpo.appendChild(versao);
 };
 
@@ -115,7 +115,7 @@ function profEstadoAluno(s, agora) {
   if (parado) return est("offline", "offline", OFF, OFF, false);
   if (!s.acao) return { quiz: "—", acao: "no menu", codigo: "menu", pontos: "—", cor: "var(--texto)", corQuiz: ON, on: true };
   const cores = { lendo: "var(--texto)", acertou: ON, errou: ERRO, pulou: AMBAR, tempo: AMBAR, terminou: ON, espera: AMBAR };
-  const nomes = { tempo: "tempo esgotado", espera: "na espera" };
+  const nomes = { tempo: "tempo esgotado", espera: "na espera", minijogo: "no minijogo" };
   return est(nomes[s.acao] || s.acao, s.acao, cores[s.acao] || "var(--texto)", ON, true);
 }
 
