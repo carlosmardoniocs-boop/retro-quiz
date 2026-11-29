@@ -5,6 +5,6 @@
 
 3 - Configurações 
 
-4 - Créditos.txt
+4 - Créditos - creditos.txt
 
 5 - Sair
