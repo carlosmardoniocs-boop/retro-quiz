@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Retro Quiz</title>
+<title>Quiz Literário</title>
 <style>
   :root {
     box-sizing: border-box;
@@ -46,6 +46,26 @@
   .corpo { padding: 14px 4px 30px; line-height: 1.6; font-size: 15px; }
   .corpo p { margin: 0 0 14px; white-space: pre-line; }
   .opcao { white-space: pre-line; }
+  .jogo-topo { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
+  .sinal { flex: 1; text-align: left; background: var(--fundo-caixa); border: 1px solid var(--linha); color: var(--texto); font-family: inherit; font-size: 14px; padding: 10px 12px; cursor: pointer; border-radius: 2px; }
+  .sinal::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid currentColor; margin-right: 8px; }
+  .sinal.aceso { border-color: var(--destaque); color: var(--destaque); }
+  .sinal.aceso::before { background: currentColor; }
+  .sinal.piscando { animation: piscar-sinal 0.7s step-start 8; }
+  @keyframes piscar-sinal { 50% { background: var(--destaque); color: var(--fundo); } }
+  .voltar-jogo { flex: 0 0 auto; background: var(--fundo-caixa); border: 1px solid var(--linha); color: var(--texto); font-family: inherit; font-size: 14px; padding: 10px 14px; cursor: pointer; border-radius: 2px; }
+  .moldura { border: 2px solid var(--destaque); background: var(--fundo-caixa); padding: 8px; margin-bottom: 12px; position: relative; }
+  .jogo-tela { margin: 0; white-space: pre; overflow: hidden; font-family: 'Courier New', 'IBM Plex Mono', monospace; line-height: 1.15; color: var(--destaque); }
+  .jogo-placar { display: flex; justify-content: space-between; font-size: 13px; margin-top: 6px; border-top: 1px solid var(--linha); padding-top: 6px; }
+  .jogo-aviso { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: var(--destaque); background: var(--fundo); padding: 8px; border-top: 1px solid var(--destaque); border-bottom: 1px solid var(--destaque); }
+  .controles { display: flex; justify-content: space-between; align-items: center; user-select: none; -webkit-user-select: none; }
+  .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
+  .btn-jogo { background: var(--fundo-caixa); border: 1px solid var(--destaque); color: var(--destaque); font-family: inherit; font-size: 18px; touch-action: manipulation; border-radius: 6px; }
+  .btn-jogo:active { background: var(--destaque); color: var(--fundo); }
+  .btn-pausa { font-size: 12px; padding: 8px 10px; }
+  .acoes { display: flex; gap: 14px; }
+  .btn-acao { width: 62px; height: 62px; border-radius: 50%; }
+  .rot-acao { font-size: 11px; color: var(--texto); text-align: center; margin-top: 4px; max-width: 70px; }
   .arte { white-space: pre; overflow: hidden; line-height: 1.15; margin: 0 0 14px; color: var(--destaque); font-family: 'Courier New', 'IBM Plex Mono', monospace; }
   .destaque-texto { color: var(--destaque); }
   .erro-texto { color: var(--erro); }
@@ -762,6 +782,7 @@ function cancelarEspera() { if (pararEspera) { pararEspera(); pararEspera = null
 
 function encerrarEscutaLocal() {
   cancelarEspera();
+  pararJogoAtual();
   if (intervaloHeartbeat) { clearInterval(intervaloHeartbeat); intervaloHeartbeat = null; }
   if (pararEscutaBloqueio) { pararEscutaBloqueio(); pararEscutaBloqueio = null; }
 }
@@ -843,6 +864,190 @@ async function telaIntro() {
   telaLogin();
 }
 
+// ================= MINIJOGOS (cada jogo é um arquivo em minijogos/) =================
+
+window.MINIJOGOS = window.MINIJOGOS || {};
+function registrarMinijogo(def) { window.MINIJOGOS[def.id] = def; }
+
+let JOGO = null;
+
+function pararJogoAtual() {
+  if (!JOGO) return;
+  clearInterval(JOGO.timer);
+  document.removeEventListener("keydown", JOGO.teclado);
+  document.removeEventListener("visibilitychange", JOGO.visib);
+  window.removeEventListener("resize", JOGO.ajustar);
+  if (JOGO.pararSala) JOGO.pararSala();
+  JOGO = null;
+}
+
+async function telaMinijogos(origem) {
+  pararJogoAtual();
+  const corpo = cabecalho("Minijogos");
+  let itens = [];
+  try {
+    itens = (await buscarLista("minijogos/lista.txt")).map(l => { const p = l.split(" - "); return { id: p[0].trim(), titulo: (p[1] || p[0]).trim() }; });
+  } catch (e) {}
+  if (!itens.length) await digitarParagrafo(corpo, "Nenhum minijogo disponível.", "erro-texto");
+  for (const it of itens) corpo.appendChild(criarBotao('<span class="rotulo">›</span>' + it.titulo, () => abrirMinijogo(it.id, origem)));
+  corpo.appendChild(criarBotao("Voltar", () => { if (origem === "espera") telaEspera(); else telaMenu(); }));
+}
+
+async function erroMinijogo(msg, origem) {
+  const corpo = cabecalho("Minijogos");
+  await digitarParagrafo(corpo, msg, "erro-texto");
+  corpo.appendChild(criarBotao("Voltar", () => telaMinijogos(origem)));
+}
+
+function abrirMinijogo(id, origem) {
+  if (window.MINIJOGOS[id]) { telaJogo(window.MINIJOGOS[id], origem); return; }
+  const s = document.createElement("script");
+  s.src = "minijogos/" + id + ".js?v=" + Date.now();
+  s.onload = () => {
+    if (window.MINIJOGOS[id]) telaJogo(window.MINIJOGOS[id], origem);
+    else erroMinijogo("O arquivo do minijogo carregou, mas não se registrou. Reenvie o arquivo.", origem);
+  };
+  s.onerror = () => erroMinijogo("Não consegui carregar o minijogo.", origem);
+  document.body.appendChild(s);
+}
+
+function telaJogo(def, origem) {
+  pararJogoAtual();
+  PULAR_TELA = true;
+  if (removerSkip) removerSkip();
+  const tela = document.getElementById("tela");
+  tela.innerHTML = "";
+  atualizarProgresso({ acao: "minijogo", quizAtual: "" });
+  const el = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt !== undefined) e.textContent = txt; return e; };
+
+  const topo = el("div", "jogo-topo");
+  const sinal = el("button", "sinal");
+  const voltar = el("button", "voltar-jogo", "Voltar");
+  topo.appendChild(sinal);
+  topo.appendChild(voltar);
+
+  const moldura = el("div", "moldura");
+  const pre = el("pre", "jogo-tela");
+  const placar = el("div", "jogo-placar");
+  const spPontos = el("span", "", "pontos: 0");
+  const spRecorde = el("span", "", "recorde: 0");
+  placar.appendChild(spPontos);
+  placar.appendChild(spRecorde);
+  const aviso = el("div", "jogo-aviso");
+  aviso.style.display = "none";
+  moldura.appendChild(pre);
+  moldura.appendChild(placar);
+  moldura.appendChild(aviso);
+
+  const controles = el("div", "controles");
+  const dpad = el("div", "dpad");
+  const celulas = [null, ["cima", "▲"], null, ["esq", "◀"], null, ["dir", "▶"], null, ["baixo", "▼"], null];
+  const ligarBotao = (b, tecla) => { b.onpointerdown = (ev) => { if (ev && ev.preventDefault) ev.preventDefault(); aperta(tecla); }; return b; };
+  for (const c of celulas) dpad.appendChild(c ? ligarBotao(el("button", "btn-jogo", c[1]), c[0]) : el("div"));
+  const pausa = ligarBotao(el("button", "btn-jogo btn-pausa", "pausa"), "pausa");
+  const acoes = el("div", "acoes");
+  for (const [tecla, letra] of [["b", "B"], ["a", "A"]]) {
+    const col = el("div");
+    col.appendChild(ligarBotao(el("button", "btn-jogo btn-acao", letra), tecla));
+    col.appendChild(el("div", "rot-acao", (def.botoes && def.botoes[tecla]) || ""));
+    acoes.appendChild(col);
+  }
+  controles.appendChild(dpad);
+  controles.appendChild(pausa);
+  controles.appendChild(acoes);
+  tela.appendChild(topo);
+  tela.appendChild(moldura);
+  tela.appendChild(controles);
+
+  let recorde = 0;
+  const chave = "recorde_" + def.id;
+  try { recorde = parseInt(localStorage.getItem(chave) || "0", 10) || 0; } catch (e) {}
+  JOGO = { def, estado: null, timer: null, ms: 200, pausado: false, fim: false, pontos: 0, recorde, bloqueada: false };
+  const J = JOGO;
+  const placarAtual = () => { spPontos.textContent = "pontos: " + J.pontos; spRecorde.textContent = "recorde: " + J.recorde; };
+  const mostrarAviso = (t) => { aviso.textContent = t; aviso.style.display = "block"; };
+  const esconderAviso = () => { aviso.style.display = "none"; };
+  const religar = () => { clearInterval(J.timer); if (!J.fim && !J.pausado) J.timer = setInterval(tick, J.ms); };
+  const falhou = (e) => { console.error(e); clearInterval(J.timer); J.fim = true; mostrarAviso("O minijogo deu erro"); };
+  const tick = () => { try { def.passo(J.estado, api); } catch (e) { falhou(e); } };
+  const api = {
+    desenhar: (t) => { pre.textContent = t; },
+    pontos: (n) => { J.pontos = n; if (n > J.recorde) { J.recorde = n; try { localStorage.setItem(chave, String(n)); } catch (e) {} } placarAtual(); },
+    intervalo: (ms) => { J.ms = ms; religar(); },
+    somPonto: () => tocarTom(880, 0.05),
+    somFim: () => somErro(),
+    fimDeJogo: (msg) => { J.fim = true; clearInterval(J.timer); mostrarAviso(msg || "FIM DE JOGO - toque A"); },
+  };
+  const iniciarPartida = () => {
+    J.fim = false; J.pausado = false; J.pontos = 0; J.ms = 200;
+    esconderAviso(); placarAtual();
+    try { J.estado = def.novo(api); } catch (e) { falhou(e); return; }
+    religar();
+  };
+  const alternarPausa = () => {
+    if (J.fim) return;
+    J.pausado = !J.pausado;
+    if (J.pausado) { clearInterval(J.timer); mostrarAviso("PAUSADO"); } else { esconderAviso(); religar(); }
+  };
+  function aperta(t) {
+    if (JOGO !== J) return;
+    if (t === "pausa") { alternarPausa(); return; }
+    if (J.fim) { if (t === "a" || t === "b") iniciarPartida(); return; }
+    if (J.pausado) return;
+    try { def.tecla(J.estado, t, api); } catch (e) { falhou(e); }
+  }
+
+  J.teclado = (ev) => {
+    const mapa = { ArrowUp: "cima", w: "cima", ArrowDown: "baixo", s: "baixo", ArrowLeft: "esq", ArrowLeft2: "esq", a: "esq", ArrowRight: "dir", d: "dir", z: "a", x: "b", " ": "pausa", p: "pausa" };
+    const t = mapa[ev.key];
+    if (t) { if (ev.preventDefault) ev.preventDefault(); aperta(t); }
+  };
+  J.visib = () => { if (document.visibilityState === "hidden" && !J.pausado && !J.fim) alternarPausa(); };
+  J.ajustar = () => {
+    const larg = (moldura.clientWidth || 340) - 20;
+    const altDisp = Math.max(120, (window.innerHeight || 640) - 350);
+    const tam = Math.floor(Math.min(larg / (def.colunas * 0.6), altDisp / (def.linhas * 1.15), 24) * 10) / 10;
+    pre.style.fontSize = tam + "px";
+    pre.style.height = Math.ceil(def.linhas * 1.15 * tam) + "px";
+  };
+  document.addEventListener("keydown", J.teclado);
+  document.addEventListener("visibilitychange", J.visib);
+  window.addEventListener("resize", J.ajustar);
+  J.ajustar();
+
+  // sinal luminoso do quiz (liberado ou bloqueado pelo professor)
+  const comTurma = ALUNO_REGISTRA && ALUNO_TURMA && window.firebasePronto;
+  let antes = null;
+  const pintarSinal = (bloqueada, mudou) => {
+    sinal.className = "sinal" + (bloqueada ? "" : " aceso") + (!bloqueada && mudou ? " piscando" : "");
+    sinal.textContent = !comTurma ? "QUIZ ▶ (modo teste)" : (bloqueada ? "QUIZ BLOQUEADO: aguardando" : "QUIZ LIBERADO ▶");
+  };
+  sinal.onclick = () => {
+    if (J.bloqueada) { avisoTemporario("Aguardando o professor liberar o quiz."); return; }
+    pararJogoAtual();
+    jogarOuEsperar();
+  };
+  voltar.onclick = () => { pararJogoAtual(); atualizarProgresso({ acao: "" }); telaMinijogos(origem); };
+  if (comTurma) {
+    try {
+      const ref = window.firestoreDoc(window.firestoreDB, "salas", idSessao(ALUNO_TURMA));
+      J.pararSala = window.firestoreOnSnapshot(ref, (snap) => {
+        if (JOGO !== J) return;
+        const b = snap.exists() && (snap.data() || {}).bloqueada === true;
+        const mudou = antes === true && b === false;
+        antes = b;
+        J.bloqueada = b;
+        pintarSinal(b, mudou);
+        if (mudou) somAcerto();
+      });
+    } catch (e) { pintarSinal(false, false); }
+    pintarSinal(false, false);
+  } else {
+    pintarSinal(false, false);
+  }
+  iniciarPartida();
+}
+
 async function salaBloqueada() {
   if (!ALUNO_REGISTRA || !ALUNO_TURMA || !window.firebasePronto) return false;
   try {
@@ -865,6 +1070,7 @@ async function telaEspera() {
   dica.textContent = "Você entra sozinho assim que for liberado. Não feche o app.";
   corpo.appendChild(dica);
   atualizarProgresso({ acao: "espera", quizAtual: "", pontos: 0, acertos: 0 });
+  corpo.appendChild(criarBotao("Minijogos enquanto espera", () => { cancelarEspera(); telaMinijogos("espera"); }));
   corpo.appendChild(criarBotao("Voltar ao menu", () => { cancelarEspera(); atualizarProgresso({ acao: "" }); telaMenu(); }));
   if (!window.firebasePronto) return;
   let ja = false;
@@ -891,6 +1097,7 @@ async function telaMenu() {
   corpo.appendChild(btnJogar);
   salaBloqueada().then(b => { if (b) btnJogar.innerHTML = '<span class="rotulo">›</span>Jogar [aguardando o professor]'; });
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Configurações', telaConfiguracoes));
+  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Minijogos', () => telaMinijogos("menu")));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Créditos', telaCreditos));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Trocar de usuário', sairDaSessao));
 }
