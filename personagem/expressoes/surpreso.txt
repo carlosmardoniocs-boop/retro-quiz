@@ -1,27 +1,27 @@
-;; Expressão 'surpreso' (personagem provisório). Troque os quadros pelo desenho do seu personagem.
+;; Expressão 'surpreso' - desenho do professor. Troque os quadros pelo desenho que quiser.
 ;; Cada [quadro] é um desenho; [velocidade N] = milissegundos por quadro. Todos os quadros devem ter o mesmo tamanho.
 [velocidade 250]
 [quadro]
-    \||/    
- .--------. 
- | O    O | 
- |  (  )  | 
- '--------' 
+ .-""-.
+/)    (\
+( O  O )
+ \  O /
+  )--(
 [quadro]
-    \||/    
- .--------. 
- | O    O | 
- |  (oo)  | 
- '--------' 
+ .-""-.
+/)    (\
+( O  O )
+ \  o /
+  )--(
 [quadro]
-    _||_    
- .--------. 
- | O    O | 
- |  (  )  | 
- '--------' 
+ .-""-.
+/)    (\
+( 0  0 )
+ \  O /
+  )--(
 [quadro]
-    \||/    
- .--------. 
- | O    O | 
- |  (oo)  | 
- '--------' 
+ .-""-.
+/)    (\
+( O  O )
+ \  o /
+  )--(
