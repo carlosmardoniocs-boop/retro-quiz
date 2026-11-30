@@ -46,6 +46,11 @@
   .corpo { padding: 14px 4px 30px; line-height: 1.6; font-size: 15px; }
   .corpo p { margin: 0 0 14px; white-space: pre-line; }
   .opcao { white-space: pre-line; }
+  .figura { margin: 0 0 14px; text-align: center; }
+  .figura-img { max-width: 100%; height: auto; border: 1px solid var(--linha); background: #fff; cursor: zoom-in; }
+  .visualizador { position: fixed; inset: 0; z-index: 50; background: var(--fundo); overflow: auto; padding: 8px; touch-action: pinch-zoom pan-x pan-y; }
+  .visualizador img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
+  .visualizador .opcao { position: sticky; top: 0; z-index: 51; text-align: center; }
   .jogo-topo { display: flex; gap: 8px; align-items: stretch; margin-bottom: 8px; }
   .sinal { flex: 1; text-align: left; background: var(--fundo-caixa); border: 1px solid var(--linha); color: var(--texto); font-family: inherit; font-size: 14px; padding: 10px 12px; cursor: pointer; border-radius: 2px; }
   .sinal::before { content: ""; display: inline-block; width: 10px; height: 10px; border-radius: 50%; border: 1px solid currentColor; margin-right: 8px; }
@@ -557,7 +562,10 @@ function carregarQuestoes(texto) {
       if (questao.resposta !== "") { if (questao.item !== "") questoes.push(questao); questao = { textos: [], item: "", alternativas: [], resposta: "" }; }
       marcador = "item";
       questao.item = "";
-    } else if (padraoAlternativa.test(linha)) {
+    } else if (/^EXPLICA[CÇ][AÃ]O:/i.test(linha)) {
+      marcador = "explicacao";
+      questao.explicacao = linha.replace(/^EXPLICA[CÇ][AÃ]O:\s*/i, "");
+    } else if ((marcador === "item" || marcador === "alternativa") && padraoAlternativa.test(linha)) {
       marcador = "alternativa";
       const m = linha.match(padraoAlternativa);
       questao.alternativas.push({ rotulo: m[1], texto: m[2].trim() });
@@ -568,6 +576,8 @@ function carregarQuestoes(texto) {
         questao.textos[questao.textos.length - 1] += "\n";
       } else if (marcador === "item" && questao.item !== "") {
         questao.item += "\n";
+      } else if (marcador === "explicacao" && questao.explicacao !== "") {
+        questao.explicacao += "\n";
       }
     } else {
       if (marcador === "texto") {
@@ -580,6 +590,8 @@ function carregarQuestoes(texto) {
         questao.alternativas[i].texto = questao.alternativas[i].texto === "" ? linha : questao.alternativas[i].texto + "\n" + linha;
       } else if (marcador === "resposta") {
         if (questao.resposta === "") questao.resposta = linha;
+      } else if (marcador === "explicacao") {
+        questao.explicacao = questao.explicacao === "" ? linha : questao.explicacao + "\n" + linha;
       }
     }
   }
@@ -1390,6 +1402,79 @@ function pontuarQuestao(cfg, total, resultado) {
   return 0;
 }
 
+// ================= IMAGENS NOS TEXTOS: linha [imagem: arquivo.png | descrição] (arquivo na pasta imagens/) =================
+
+const RE_IMAGEM = /^\[imagem\s*:?\s*(.+?)\]$/i;
+
+function caminhoImagem(spec) {
+  const partes = spec.split("|").map(s => s.trim());
+  return { arq: partes[0], src: "imagens/" + partes[0], alt: partes[1] || "imagem da questão" };
+}
+
+function precarregarImagens(q) {
+  if (!q || typeof Image === "undefined") return;
+  const blocos = (q.textos || []).concat(q.explicacao ? [q.explicacao] : []);
+  for (const t of blocos) for (const l of t.split("\n")) {
+    const m = l.trim().match(RE_IMAGEM);
+    if (m) { const i = new Image(); i.src = caminhoImagem(m[1]).src; }
+  }
+}
+
+function abrirVisualizador(src, alt) {
+  const fundo = document.createElement("div");
+  fundo.className = "visualizador";
+  const fechar = document.createElement("button");
+  fechar.className = "opcao";
+  fechar.textContent = "Fechar";
+  fechar.onclick = () => fundo.remove();
+  const img = document.createElement("img");
+  img.src = src;
+  img.alt = alt;
+  fundo.appendChild(fechar);
+  fundo.appendChild(img);
+  document.body.appendChild(fundo);
+}
+
+async function mostrarImagem(corpo, spec) {
+  const { src, alt, arq } = caminhoImagem(spec);
+  const fig = document.createElement("figure");
+  fig.className = "figura";
+  const aviso = document.createElement("p");
+  aviso.className = "rodape-dica";
+  aviso.textContent = "carregando imagem...";
+  fig.appendChild(aviso);
+  corpo.appendChild(fig);
+  const img = document.createElement("img");
+  img.className = "figura-img";
+  img.alt = alt;
+  const resultado = await new Promise(res => {
+    const limite = setTimeout(() => res("demorou"), 12000);
+    img.onload = () => { clearTimeout(limite); res("ok"); };
+    img.onerror = () => { clearTimeout(limite); res("erro"); };
+    img.src = src;
+  });
+  if (resultado === "erro") { aviso.className = "erro-texto"; aviso.textContent = "Imagem não encontrada: " + arq; return; }
+  aviso.style.display = "none";
+  fig.appendChild(img);
+  img.onclick = () => abrirVisualizador(src, alt);
+  if (resultado === "ok") {
+    const dica = document.createElement("p");
+    dica.className = "rodape-dica";
+    dica.textContent = "toque na imagem para ampliar";
+    fig.appendChild(dica);
+  }
+}
+
+async function mostrarTextoQuestao(corpo, texto) {
+  let bloco = [];
+  const soltar = async () => { const t = bloco.join("\n").trim(); bloco = []; if (t) await digitarParagrafo(corpo, t); };
+  for (const l of texto.split("\n")) {
+    const m = l.trim().match(RE_IMAGEM);
+    if (m) { await soltar(); await mostrarImagem(corpo, m[1]); } else bloco.push(l);
+  }
+  await soltar();
+}
+
 let promessaPersonagem = null;
 async function obterPersonagem() {
   if (CONFIG.personagem === false) return null;
@@ -1476,9 +1561,10 @@ async function telaQuiz(arquivo) {
     corpoQ.appendChild(linhaOrnamento("-"));
 
     for (const texto of questao.textos) {
-      if (texto.trim() !== "") await digitarParagrafo(corpoQ, texto);
+      if (texto.trim() !== "") await mostrarTextoQuestao(corpoQ, texto);
     }
     await digitarParagrafo(corpoQ, questao.item, "destaque-texto");
+    precarregarImagens(fila[0]);
 
     let liberado = false;
     let resolverResposta;
@@ -1542,6 +1628,7 @@ async function telaQuiz(arquivo) {
         item: questao.item,
         rotulo: alternativaCerta ? alternativaCerta.rotulo : "?",
         texto: alternativaCerta ? alternativaCerta.texto : "",
+        explicacao: questao.explicacao || "",
       });
     }
     corpoQ.appendChild(feedback);
@@ -1590,6 +1677,10 @@ async function telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingi
     for (const erro of erros) {
       await digitarParagrafo(corpo, erro.item);
       await digitarParagrafo(corpo, `Resposta certa: ${erro.rotulo} - ${erro.texto}`);
+      if (erro.explicacao && erro.explicacao.trim()) {
+        await digitarParagrafo(corpo, "Explicação:", "destaque-texto");
+        await mostrarTextoQuestao(corpo, erro.explicacao);
+      }
     }
   }
   corpo.appendChild(criarBotao("Voltar ao início", telaMenu));
