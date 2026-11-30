@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Quiz Literário</title>
+<title>RETRO QUIZ</title>
 <style>
   :root {
     box-sizing: border-box;
@@ -100,11 +100,9 @@
   input[type=text]:focus { outline: none; border-color: var(--destaque); }
   .rodape-dica { color: var(--linha); font-size: 12px; margin-top: 18px; }
 </style>
-<script defer src="https://cdn.jsdelivr.net/combine/npm/tone@14.7.58,npm/@magenta/music@1.23.1/es6/core.js,npm/html-midi-player@1.5.0"></script>
 </head>
 <body class="tema-fosforo">
 <div id="tela"></div>
-<midi-player id="trilha" loop sound-font style="display:none"></midi-player>
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
@@ -139,9 +137,10 @@
 </script>
 
 <script>
+const NOME_JOGO = "RETRO QUIZ";
 const LARGURA = 38;
 
-const CONFIG = { velocidade: 18, velocidadeChave: "media", tema: "fosforo", som: true, onda: "square", volumeTrilha: "medio" };
+const CONFIG = { velocidade: 18, velocidadeChave: "media", tema: "fosforo", som: true, onda: "square", volumeTrilha: "medio", personagem: true };
 
 const TEMAS = [
   { chave: "fosforo", nome: "Fósforo Verde" },
@@ -229,40 +228,80 @@ const VOLUMES_TRILHA = [
 ];
 
 function aplicarVolumeTrilha() {
+  const v = VOLUMES_TRILHA.find(x => x.chave === CONFIG.volumeTrilha) || VOLUMES_TRILHA[1];
+  try { if (audioTrilha) audioTrilha.volume = Math.min(1, Math.pow(10, v.db / 20)); } catch (e) {}
   try {
     const T = window.Tone;
     if (!T) return;
     const destino = T.Destination || (T.getDestination && T.getDestination());
-    const v = VOLUMES_TRILHA.find(x => x.chave === CONFIG.volumeTrilha) || VOLUMES_TRILHA[1];
     if (destino && destino.volume) destino.volume.value = v.db;
   } catch (e) {}
 }
 
-function aplicarTrilha() {
-  const player = document.getElementById("trilha");
-  try { player.stop(); } catch (e) {}
-  if (indiceTrilha === 0) {
-    player.removeAttribute("src");
+let audioTrilha = null;
+let playerMidi = null;
+let promessaMidi = null;
+const URL_PLAYER_MIDI = "https://cdn.jsdelivr.net/combine/npm/tone@14.7.58,npm/@magenta/music@1.23.1/es6/core.js,npm/html-midi-player@1.5.0";
+const ehMidi = (nome) => /\.midi?$/i.test(nome || "");
+
+function carregarPlayerMidi() {
+  if (promessaMidi) return promessaMidi;
+  promessaMidi = new Promise((resolver, rejeitar) => {
+    const s = document.createElement("script");
+    s.src = URL_PLAYER_MIDI;
+    s.onload = async () => {
+      try {
+        await customElements.whenDefined("midi-player");
+        const p = document.createElement("midi-player");
+        p.setAttribute("loop", "");
+        p.setAttribute("sound-font", "");
+        p.style.display = "none";
+        p.addEventListener("load", () => {
+          if (indiceTrilha !== 0 && ehMidi(listaTrilhas[indiceTrilha])) {
+            aplicarVolumeTrilha();
+            try { p.start(); } catch (e) {}
+          }
+        });
+        document.body.appendChild(p);
+        playerMidi = p;
+        resolver(p);
+      } catch (e) { promessaMidi = null; rejeitar(e); }
+    };
+    s.onerror = () => { promessaMidi = null; rejeitar(new Error("player midi")); };
+    document.head.appendChild(s);
+  });
+  return promessaMidi;
+}
+
+function pararTrilha() {
+  try { if (audioTrilha) audioTrilha.pause(); } catch (e) {}
+  if (playerMidi) { try { playerMidi.stop(); } catch (e) {} try { playerMidi.removeAttribute("src"); } catch (e) {} }
+}
+
+async function aplicarTrilha() {
+  pararTrilha();
+  if (indiceTrilha === 0) return;
+  const nome = listaTrilhas[indiceTrilha];
+  const caminho = "trilhas/" + nome;
+  if (ehMidi(nome)) {
+    try {
+      const p = await carregarPlayerMidi();
+      if (indiceTrilha === 0 || listaTrilhas[indiceTrilha] !== nome) return;
+      try { if (window.Tone) Tone.start(); } catch (e) {}
+      aplicarVolumeTrilha();
+      p.src = caminho;
+    } catch (e) {}
   } else {
-    player.loop = true;
-    player.src = "trilhas/" + listaTrilhas[indiceTrilha];
+    if (!audioTrilha) { audioTrilha = new Audio(); audioTrilha.loop = true; }
     aplicarVolumeTrilha();
+    audioTrilha.src = caminho;
+    try { const r = audioTrilha.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
   }
 }
 
 function mudarTrilha(direcao) {
   indiceTrilha = (indiceTrilha + direcao + listaTrilhas.length) % listaTrilhas.length;
   aplicarTrilha();
-}
-
-const elementoTrilha = document.getElementById("trilha");
-if (elementoTrilha) {
-  elementoTrilha.addEventListener("load", () => {
-    if (indiceTrilha !== 0) {
-      aplicarVolumeTrilha();
-      try { elementoTrilha.start(); } catch (e) {}
-    }
-  });
 }
 
 // ================= RESULTADO (Firebase Firestore - tempo real) =================
@@ -375,6 +414,51 @@ async function desenharArte(corpo, linhas) {
 
 // Lê um texto de tela (.txt): linhas seguidas viram um parágrafo (versos mantêm a quebra),
 // linha em branco separa parágrafos e o trecho entre [arte] e [/arte] é desenhado sem alterar espaços.
+// Animações de tela (pasta animacoes/, ou animações/): quadros separados por [quadro] e [velocidade N];
+// sem [quadro] o arquivo vira uma arte estática. Linhas começando com ;; são comentários.
+function parseAnimacao(txt) {
+  let ms = 300; const quadros = []; let atual = null; const solto = [];
+  for (const bruta of txt.split(/\r\n|\r|\n/)) {
+    const l = bruta.replace(/\s+$/, "");
+    const t = l.trim().toLowerCase();
+    if (t.startsWith(";;") || t === "[arte]" || t === "[/arte]") continue;
+    const v = t.match(/^\[velocidade\s+(\d+)\]$/);
+    if (v) { ms = Math.max(80, parseInt(v[1], 10)); continue; }
+    if (t === "[quadro]") { atual = []; quadros.push(atual); continue; }
+    (atual || solto).push(l);
+  }
+  if (!quadros.length && solto.some(x => x.trim() !== "")) { while (solto.length && solto[0].trim() === "") solto.shift(); quadros.push(solto); }
+  for (const q of quadros) while (q.length && q[q.length - 1].trim() === "") q.pop();
+  const altura = Math.max(1, ...quadros.map(q => q.length));
+  const largura = Math.max(1, ...quadros.map(q => Math.max(0, ...q.map(l => l.length))));
+  return { ms, quadros: quadros.map(q => { const c = q.slice(); while (c.length < altura) c.push(""); return c.map(l => l.padEnd(largura, " ")).join("\n"); }) };
+}
+
+async function buscarAnimacao(nome) {
+  for (const pasta of ["animacoes/", "animações/"]) {
+    try { return await buscarTexto(pasta + nome + ".txt"); } catch (e) {}
+  }
+  return null;
+}
+
+async function tocarAnimacao(corpo, txt) {
+  const a = parseAnimacao(txt);
+  if (!a.quadros.length) return;
+  if (a.quadros.length === 1) { await desenharArte(corpo, a.quadros[0].split("\n")); return; }
+  const pre = document.createElement("pre");
+  pre.className = "arte";
+  corpo.appendChild(pre);
+  const maxLen = Math.max(1, ...a.quadros[0].split("\n").map(l => l.length));
+  pre.style.fontSize = Math.max(4, Math.min(15, Math.floor((corpo.clientWidth || 320) / (maxLen * 0.6) * 10) / 10)) + "px";
+  let i = 0;
+  pre.textContent = a.quadros[0];
+  const id = setInterval(() => {
+    if (pre.isConnected === false) { clearInterval(id); return; }
+    i = (i + 1) % a.quadros.length;
+    pre.textContent = a.quadros[i];
+  }, a.ms);
+}
+
 async function mostrarTextoTela(corpo, texto) {
   const linhas = texto.split(/\r\n|\r|\n/);
   let par = [];
@@ -387,6 +471,10 @@ async function mostrarTextoTela(corpo, texto) {
       i++;
       while (i < linhas.length && linhas[i].trim().toLowerCase() !== "[/arte]") { bloco.push(linhas[i]); i++; }
       await desenharArte(corpo, bloco);
+    } else if (/^\[anima[cç][aã]o\s+.+\]$/.test(marca)) {
+      await soltar();
+      const t = await buscarAnimacao(marca.replace(/^\[anima[cç][aã]o\s+/, "").replace(/\]$/, "").trim());
+      if (t) await tocarAnimacao(corpo, t);
     } else if (marca === "") {
       await soltar();
     } else {
@@ -864,7 +952,8 @@ function prosseguirLoginConfirmado(turma, aluno) {
 // ================= TELAS =================
 
 async function telaIntro() {
-  const corpo = cabecalho("Quiz Literário");
+  const corpo = cabecalho(NOME_JOGO);
+  try { const anim = await buscarAnimacao("intro"); if (anim) await tocarAnimacao(corpo, anim); } catch (e) {}
   try {
     await mostrarTextoTela(corpo, await buscarTexto("telas/intro.txt"));
   } catch (e) {
@@ -1118,12 +1207,13 @@ function chaveMenu(linha) {
 }
 async function ordemDoMenu() {
   if (ordemMenuCache) return ordemMenuCache;
-  const padrao = ["jogar", "configuracoes", "minijogos", "creditos", "sair"];
+  const padrao = ["jogar", "minijogos", "configuracoes", "creditos", "sair"];
   let ordem = [];
   try {
     for (const l of await buscarLista("telas/menu.txt")) { const k = chaveMenu(l); if (k && !ordem.includes(k)) ordem.push(k); }
   } catch (e) { ordem = []; }
-  return (ordemMenuCache = ordem.length ? ordem : padrao);
+  for (const k of padrao) if (!ordem.includes(k)) ordem.push(k);
+  return (ordemMenuCache = ordem);
 }
 
 async function telaMenu() {
@@ -1170,6 +1260,9 @@ async function telaConfiguracoes() {
 
   titulo("Som:");
   corpo.appendChild(criarBotao(CONFIG.som ? "Ligado" : "Desligado", () => { CONFIG.som = !CONFIG.som; telaConfiguracoes(); }));
+
+  titulo("Personagem:");
+  corpo.appendChild(criarBotao(CONFIG.personagem ? "Ligado" : "Desligado", () => { CONFIG.personagem = !CONFIG.personagem; telaConfiguracoes(); }));
 
   titulo("Tipo de onda:");
   for (const onda of ONDAS) {
@@ -1297,9 +1390,28 @@ function pontuarQuestao(cfg, total, resultado) {
   return 0;
 }
 
+let promessaPersonagem = null;
+async function obterPersonagem() {
+  if (CONFIG.personagem === false) return null;
+  try {
+    if (!window.PERSONAGEM) {
+      if (!promessaPersonagem) promessaPersonagem = new Promise(res => {
+        const s = document.createElement("script");
+        s.src = "personagem.js?v=" + Date.now();
+        s.onload = () => res(true);
+        s.onerror = () => { promessaPersonagem = null; res(false); };
+        document.head.appendChild(s);
+      });
+      await promessaPersonagem;
+    }
+    const P = window.PERSONAGEM;
+    return P && (await P.pronto()) ? P : null;
+  } catch (e) { return null; }
+}
+
 async function telaQuiz(arquivo) {
   const nomeQuiz = arquivo.replace(".txt", "");
-  const corpo = cabecalho("Quiz Literário");
+  const corpo = cabecalho(NOME_JOGO);
   let perguntas;
   try {
     perguntas = carregarQuestoes(await buscarTexto("perguntas/" + arquivo));
@@ -1326,6 +1438,8 @@ async function telaQuiz(arquivo) {
   const erros = [];
 
   const fila = ordem.slice();
+  const P = await obterPersonagem();
+  if (P) { try { await P.apresentar(corpo, { cfg, total, nome: nomeQuiz }); } catch (e) {} }
   const inicioOk = await gravarTentativa(nomeQuiz, {
     quiz: nomeQuiz, turma: ALUNO_TURMA, aluno: ALUNO_ATUAL,
     gabarito: gabaritoLista, respostas: respostasLista.slice(),
@@ -1342,7 +1456,7 @@ async function telaQuiz(arquivo) {
 
   while (fila.length > 0) {
     const questao = fila.shift();
-    const corpoQ = cabecalho("Quiz Literário");
+    const corpoQ = cabecalho(NOME_JOGO);
     atualizarProgresso({ acao: "lendo" });
 
     const status = document.createElement("p");
@@ -1431,6 +1545,9 @@ async function telaQuiz(arquivo) {
       });
     }
     corpoQ.appendChild(feedback);
+    if (P) {
+      try { P.reagir(corpoQ, resultado === "acertou" ? "acerto" : resultado === "errou" ? "erro" : (resultado === "tempo" || respostaEscolhida === "TEMPO") ? "tempo" : "pulou", { cfg, total }); } catch (e) {}
+    }
 
     if (desafio && pontos >= cfg.meta) {
       atingiuMeta = true;
