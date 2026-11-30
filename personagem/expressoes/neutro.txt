@@ -1,27 +1,27 @@
-;; Expressão 'neutro' (personagem provisório). Troque os quadros pelo desenho do seu personagem.
+;; Expressão 'neutro' - desenho do professor. Troque os quadros pelo desenho que quiser.
 ;; Cada [quadro] é um desenho; [velocidade N] = milissegundos por quadro. Todos os quadros devem ter o mesmo tamanho.
-[velocidade 400]
+[velocidade 450]
 [quadro]
-    _||_    
- .--------. 
- | o    o | 
- |  ----  | 
- '--------' 
+ .-""-.
+/)    (\
+( '  ' )
+ \  = /
+  )--(
 [quadro]
-    _||_    
- .--------. 
- | o    o | 
- |  ----  | 
- '--------' 
+ .-""-.
+/)    (\
+( '  ' )
+ \  = /
+  )--(
 [quadro]
-    _||_    
- .--------. 
- | -    - | 
- |  ----  | 
- '--------' 
+ .-""-.
+/)    (\
+( -  - )
+ \  = /
+  )--(
 [quadro]
-    _||_    
- .--------. 
- | o    o | 
- |  ----  | 
- '--------' 
+ .-""-.
+/)    (\
+( '  ' )
+ \  = /
+  )--(
