@@ -47,6 +47,8 @@
   .corpo p { margin: 0 0 14px; white-space: pre-line; }
   .opcao { white-space: pre-line; }
   .figura { margin: 0 0 14px; text-align: center; }
+  .figura-caixa { position: relative; display: inline-block; max-width: 100%; }
+  .figura-ampliar { position: absolute; right: 6px; bottom: 6px; background: var(--destaque); color: var(--fundo); border: none; font-family: inherit; font-size: 12px; font-weight: bold; padding: 6px 10px; cursor: pointer; border-radius: 2px; }
   .figura-img { max-width: 100%; height: auto; border: 1px solid var(--linha); background: #fff; cursor: zoom-in; }
   .visualizador { position: fixed; inset: 0; z-index: 50; background: var(--fundo); overflow: auto; padding: 8px; touch-action: pinch-zoom pan-x pan-y; }
   .visualizador img { display: block; width: 100%; max-width: none; height: auto; background: #fff; }
@@ -1455,8 +1457,17 @@ async function mostrarImagem(corpo, spec) {
   });
   if (resultado === "erro") { aviso.className = "erro-texto"; aviso.textContent = "Imagem não encontrada: " + arq; return; }
   aviso.style.display = "none";
-  fig.appendChild(img);
-  img.onclick = () => abrirVisualizador(src, alt);
+  const caixa = document.createElement("div");
+  caixa.className = "figura-caixa";
+  caixa.appendChild(img);
+  const abrir = () => abrirVisualizador(src, alt);
+  img.onclick = abrir;
+  const selo = document.createElement("button");
+  selo.className = "figura-ampliar";
+  selo.textContent = "[+] AMPLIAR";
+  selo.onclick = abrir;
+  caixa.appendChild(selo);
+  fig.appendChild(caixa);
   if (resultado === "ok") {
     const dica = document.createElement("p");
     dica.className = "rodape-dica";
