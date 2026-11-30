@@ -1,0 +1,27 @@
+;; Expressão 'feliz' (personagem provisório). Troque os quadros pelo desenho do seu personagem.
+;; Cada [quadro] é um desenho; [velocidade N] = milissegundos por quadro. Todos os quadros devem ter o mesmo tamanho.
+[velocidade 250]
+[quadro]
+    _||_    
+ .--------. 
+ | ^    ^ | 
+ |  \__/  | 
+ '--------' 
+[quadro]
+    \||/    
+ .--------. 
+ | ^    ^ | 
+ |  \__/  | 
+ '--------' 
+[quadro]
+    _||_    
+ .--------. 
+ | ^    ^ | 
+ |  \==/  | 
+ '--------' 
+[quadro]
+    \||/    
+ .--------. 
+ | ^    ^ | 
+ |  \__/  | 
+ '--------' 
