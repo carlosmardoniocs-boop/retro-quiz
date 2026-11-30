@@ -1,27 +1,27 @@
-;; Expressão 'triste' (personagem provisório). Troque os quadros pelo desenho do seu personagem.
+;; Expressão 'triste' - desenho do professor. Troque os quadros pelo desenho que quiser.
 ;; Cada [quadro] é um desenho; [velocidade N] = milissegundos por quadro. Todos os quadros devem ter o mesmo tamanho.
 [velocidade 450]
 [quadro]
-    _||_    
- .--------. 
- | T    T | 
- |  /--\  | 
- '--------' 
+ .-""-.
+/)    (\
+( T  T )
+ \  n /
+  )--(
 [quadro]
-    _/|_    
- .--------. 
- | T    T | 
- |  /__\  | 
- '--------' 
+ .-""-.
+/)    (\
+( t  t )
+ \  n /
+  )--(
 [quadro]
-    _||_    
- .--------. 
- | t    t | 
- |  /--\  | 
- '--------' 
+ .-""-.
+/)    (\
+( T  T )
+ \  ^ /
+  )--(
 [quadro]
-    _/|_    
- .--------. 
- | T    T | 
- |  /__\  | 
- '--------' 
+ .-""-.
+/)    (\
+( t  t )
+ \  n /
+  )--(
