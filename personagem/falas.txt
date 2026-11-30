@@ -1,0 +1,85 @@
+;; =====================================================================
+;; FALAS DO PERSONAGEM - edite e acrescente à vontade (uma fala por linha).
+;; - Cada [seção] é uma lista: o personagem sorteia uma fala. Na [apresentacao ...]
+;;   todas as linhas aparecem em ordem, uma por "página" (toque na caixa para avançar).
+;; - Para escolher a expressão, comece a linha com:  expressao | fala
+;;   Expressões que existem: neutro, feliz, triste, surpreso, pensando, duvida
+;;   (para criar outra, faça personagem/expressoes/NOME.txt e use NOME | fala)
+;; - Variáveis: {nome} {quiz} {total} {valor} {escala} {tempo} {ganho} {perda} {meta} {ordem}
+;; - Dica: nas reações (acerto, erro...) use falas curtas, de até uns 60 caracteres.
+;; =====================================================================
+
+[apresentacao normal]
+neutro | Olá, {nome}! Este é o quiz {quiz}, no modo NORMAL.
+neutro | São {total} questões, em {ordem}. {tempo}.
+neutro | Cada acerto vale {valor} ponto. A nota final vai {escala}.
+neutro | O quiz termina quando você responder todas as questões. Errar não tira pontos!
+
+[incentivo normal]
+feliz | Eu confio em você, {nome}. Leia com calma e vai dar tudo certo!
+feliz | Respire fundo. Você estudou, agora é só lembrar!
+feliz | Qualquer dúvida, volte ao texto. Sem pressa!
+feliz | Vai, {nome}! Cada questão é uma chance de aprender.
+
+[apresentacao desafio]
+surpreso | Atenção, {nome}! Este é o quiz {quiz}, no modo DESAFIO!
+neutro | Cada acerto dá +{ganho} ponto(s). Cada erro tira {perda}. Os pontos podem ficar negativos!
+neutro | Você só termina ao chegar a {meta} pontos, ou ao responder todas as questões.
+neutro | Se pular, a questão volta mais tarde. {tempo}.
+
+[incentivo desafio]
+duvida | Hmm... será que você aguenta? Muita gente trava por aqui.
+duvida | Será que você tem o que é preciso, {nome}? Duvido um pouquinho...
+duvida | Não quero te assustar, mas esse desafio derruba muita gente.
+duvida | Vamos ver se você é bom mesmo ou só fala bonito!
+
+[acerto normal]
+Isso mesmo!
+Muito bem, {nome}!
+É isso aí! Você manda bem.
+Acertou! Continue assim.
+Boa! Eu sabia que você ia conseguir.
+
+[erro normal]
+Foi quase! Veja a revisão no final.
+Sem problema, errar faz parte de aprender.
+Essa pegou, né? Na próxima você acerta.
+Calma, {nome}. Respire e siga em frente!
+
+[tempo normal]
+O tempo acabou! Na próxima, seja mais rápido.
+Tempo esgotado. Sem drama, vamos à próxima!
+
+[pulou normal]
+Tudo bem pular quando bate a dúvida.
+
+[acerto desafio]
+Hum... foi sorte? Mostre de novo!
+Acertou. Mas ainda falta muito!
+Nada mal... para um iniciante.
+Ok, ok. Você me surpreendeu. Um pouquinho.
+
+[erro desafio]
+Haha! Essa doeu! Perdeu pontos!
+Errou! Era de se esperar...
+Eu avisei que o desafio era difícil!
+Será que você vai desistir agora?
+Ai, ai, ai... a meta ficou mais longe.
+
+[pulou desafio]
+Pulou? Fugir da questão não resolve, ela volta!
+Com medo, é? Ela te espera no fim da fila.
+
+[tempo desafio]
+O tempo acabou! Pensar demais também é perigoso.
+Tempo! A questão volta mais tarde, {nome}.
+
+[sequencia acertos]
+surpreso | {nome}, são três seguidas! Estou impressionado!
+surpreso | Que sequência! Será que você está colando de mim?
+feliz | Mandou bem demais! Continue nesse ritmo!
+
+[sequencia erros]
+triste | Calma, {nome}... respire e releia o texto com atenção.
+duvida | Três seguidas? Hmm... vamos com mais cuidado!
+pensando | Dica: leia o texto antes de olhar as alternativas.
