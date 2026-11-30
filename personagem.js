@@ -106,7 +106,7 @@
     const rosto = document.createElement("pre"); rosto.className = "rosto";
     const col = document.createElement("div"); col.className = "fala-col";
     const fala = document.createElement("div"); fala.className = "fala";
-    const seta = document.createElement("span"); seta.className = "seta"; seta.textContent = "▼"; seta.style.visibility = "hidden";
+    const seta = document.createElement("span"); seta.className = "seta"; seta.textContent = "▼ toque para continuar"; seta.style.visibility = "hidden";
     col.appendChild(fala); col.appendChild(seta);
     caixa.appendChild(rosto); caixa.appendChild(col);
     corpo.appendChild(caixa);
@@ -120,7 +120,8 @@
     d.rosto.style.display = "";
     const cols = Math.max(...a.quadros[0].split("\n").map(l => l.length));
     const larg = (d.caixa.clientWidth || 320) * 0.38;
-    d.rosto.style.fontSize = Math.max(6, Math.min(15, Math.floor(larg / (cols * 0.6) * 10) / 10)) + "px";
+    const alturaLinhas = a.quadros[0].split("\n").length;
+    d.rosto.style.fontSize = Math.max(6, Math.min(15, larg / (cols * 0.6), 112 / (alturaLinhas * 1.1))).toFixed(1) + "px";
     let i = 0;
     d.rosto.textContent = a.quadros[0];
     if (a.quadros.length > 1) {
@@ -172,18 +173,17 @@
     if (inc) paginas.push({ expr: inc.expr || (modo === "desafio" ? "duvida" : "feliz"), texto: preencher(inc.texto, v) });
     if (!paginas.length) return;
     const d = criarDialogo(corpo);
-    let encerrado = false, fim;
+    let fim;
     const fechou = new Promise(r => { fim = r; });
-    corpo.appendChild(criarBotao("Começar", () => { encerrado = true; if (d.parar) d.parar(); fim(); }));
     (async () => {
       try {
-        for (let i = 0; i < paginas.length && !encerrado; i++) {
+        for (let i = 0; i < paginas.length; i++) {
           pintarRosto(d, paginas[i].expr);
           await escrever(d, paginas[i].texto);
-          if (encerrado) break;
           if (i < paginas.length - 1) await aguardarToque(d);
         }
-      } catch (e) {}
+        corpo.appendChild(criarBotao("Começar", () => { if (d.parar) d.parar(); fim(); }));
+      } catch (e) { fim(); }
     })();
     await fechou;
   }
