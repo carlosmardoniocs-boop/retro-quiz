@@ -11,7 +11,10 @@ d) De nada
 e) NDA
 
 RESPOSTA:
-e
+e 
+
+EXPLICAÇÃO:
+Não tem como saber de nada se nada é nada quando se tira nada de nada.
 
 ===
 
@@ -27,5 +30,42 @@ c) palavrão
 
 RESPOSTA:
 c
+
+===
+
+TEXTO:
+Observe o gráfico abaixo, que mostra quantos livros a turma leu em cada mês.
+
+[imagem: grafico_exemplo.png | Gráfico de barras: Jan 12, Fev 18, Mar 9, Abr 25, Mai 21]
+
+ITEM:
+Em qual mês a turma leu mais livros?
+
+A) Janeiro
+B) Fevereiro
+C) Abril
+D) Maio
+
+RESPOSTA:
+C
+
+EXPLICACAO:
+A barra mais alta, destacada em vermelho, é a de abril, com 25 livros.
+
+===
+
+TEXTO:
+Leia a mesma informação em texto: em março a turma leu 9 livros, o menor valor do período.
+
+ITEM:
+Segundo o gráfico, qual foi o mês com menos leituras?
+
+A) Janeiro
+B) Março
+C) Maio
+D) Abril
+
+RESPOSTA:
+B
 
 ===
