@@ -204,5 +204,34 @@
     escrever(d, preencher(linha.texto, variaveis(ctx)), true).catch(() => {});
   }
 
-  window.PERSONAGEM = { pronto, apresentar, reagir, _parseFalas: parseFalas, _parseExpressao: parseExpressao, _variaveis: variaveis, _preencher: preencher };
+  function espera(local, ctx) {
+    if (!falas || !falas["sala de espera"]) return;
+    const v = variaveis(ctx || { cfg: {}, total: 0 });
+    const d = criarDialogo(local);
+    let id = null;
+    const falar = () => {
+      if (d.caixa.isConnected === false) { clearInterval(id); if (d.parar) d.parar(); return; }
+      const l = sortear("sala de espera");
+      if (!l) return;
+      pintarRosto(d, l.expr || "neutro").catch(() => {});
+      escrever(d, preencher(l.texto, v), true).catch(() => {});
+    };
+    falar();
+    id = setInterval(falar, 12000);
+  }
+
+  function resultado(corpo, ctx) {
+    if (!falas) return;
+    const base = ctx.respondidas > 0 ? ctx.respondidas : (ctx.total || 0);
+    const pct = base > 0 ? (ctx.acertos || 0) / base : 0;
+    let chave = pct >= 0.9 ? "resultado otimo" : pct >= 0.7 ? "resultado bom" : pct >= 0.5 ? "resultado medio" : "resultado ruim";
+    if (ctx.atingiuMeta && falas["resultado meta"]) chave = "resultado meta";
+    const linha = sortear(chave);
+    if (!linha) return;
+    const d = criarDialogo(corpo);
+    pintarRosto(d, linha.expr || (ctx.atingiuMeta || pct >= 0.7 ? "feliz" : pct >= 0.5 ? "pensando" : "triste")).catch(() => {});
+    escrever(d, preencher(linha.texto, variaveis(ctx)), true).catch(() => {});
+  }
+
+  window.PERSONAGEM = { pronto, apresentar, reagir, espera, resultado, _parseFalas: parseFalas, _parseExpressao: parseExpressao, _variaveis: variaveis, _preencher: preencher };
 })();
