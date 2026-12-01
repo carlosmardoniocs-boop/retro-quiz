@@ -1,5 +1,5 @@
 ;; =====================================================================
-;; FALAS DO PERSONAGEM - edite e acrescente à vontade (uma fala por linha).
+;; FALAS DO PERSONAGEM (tom: sábio e sarcástico) - edite e acrescente à vontade (uma fala por linha).
 ;; - Cada [seção] é uma lista: o personagem sorteia uma fala. Na [apresentacao ...]
 ;;   todas as linhas aparecem em ordem, uma por "página" (toque na caixa para avançar).
 ;; - Para escolher a expressão, comece a linha com:  expressao | fala
@@ -20,6 +20,10 @@ feliz | Eu confio em você, {nome}. Leia com calma e vai dar tudo certo!
 feliz | Respire fundo. Você estudou, agora é só lembrar!
 feliz | Qualquer dúvida, volte ao texto. Sem pressa!
 feliz | Vai, {nome}! Cada questão é uma chance de aprender.
+feliz | Quem lê com calma erra com menos pressa, {nome}.
+feliz | A sabedoria começa pela dúvida. A prova começa agora.
+pensando | Respire fundo. O conhecimento não morde. Eu, às vezes.
+feliz | Vá com calma. Até os sábios releem o enunciado.
 
 [apresentacao desafio]
 surpreso | Atenção, {nome}! Este é o quiz {quiz}, no modo DESAFIO!
@@ -32,6 +36,10 @@ duvida | Hmm... será que você aguenta? Muita gente trava por aqui.
 duvida | Será que você tem o que é preciso, {nome}? Duvido um pouquinho...
 duvida | Não quero te assustar, mas esse desafio derruba muita gente.
 duvida | Vamos ver se você é bom mesmo ou só fala bonito!
+duvida | Coragem é agir mesmo com medo. Está com medo, {nome}?
+duvida | Muitos tentaram. Poucos terminaram. Em qual grupo você cai?
+duvida | Sabedoria é saber o que não se sabe. Você sabe o que sabe?
+pensando | Um desafio é só uma lição que cobra mais caro.
 
 [acerto normal]
 Isso mesmo!
@@ -39,25 +47,44 @@ Muito bem, {nome}!
 É isso aí! Você manda bem.
 Acertou! Continue assim.
 Boa! Eu sabia que você ia conseguir.
+Correto. A sabedoria agradece.
+Ora, ora... alguém estudou!
+Acertou. Anote a data, {nome}.
+Muito bem. Não se acostume com os elogios.
+Quem diria! O conhecimento funciona.
 
 [erro normal]
 Foi quase! Veja a revisão no final.
 Sem problema, errar faz parte de aprender.
 Essa pegou, né? Na próxima você acerta.
 Calma, {nome}. Respire e siga em frente!
+Errar é humano. Insistir no erro é opcional.
+Hmm. Isso foi... criativo.
+O erro é um mestre exigente, {nome}.
+Quase! Quase, no sentido filosófico.
+Anotado. O erro também ensina, e de graça.
 
 [tempo normal]
 O tempo acabou! Na próxima, seja mais rápido.
 Tempo esgotado. Sem drama, vamos à próxima!
+O tempo não espera, {nome}. Nem eu.
+O relógio é impiedoso. Eu também, às vezes.
 
 [pulou normal]
 Tudo bem pular quando bate a dúvida.
+Pular é sabedoria? Não, mas fica elegante.
+Quem foge da questão, ela encontra depois.
 
 [acerto desafio]
 Hum... foi sorte? Mostre de novo!
 Acertou. Mas ainda falta muito!
 Nada mal... para um iniciante.
 Ok, ok. Você me surpreendeu. Um pouquinho.
+Acertou. A sabedoria vem da sequência, não do acaso.
+Impressionante... para quem acabou de chegar.
+Aplausos contidos, {nome}. Contidos.
+Sorte de principiante? Vamos ver a próxima.
+Nem os sábios acertam sempre. Aproveite o momento.
 
 [erro desafio]
 Haha! Essa doeu! Perdeu pontos!
@@ -65,21 +92,71 @@ Errou! Era de se esperar...
 Eu avisei que o desafio era difícil!
 Será que você vai desistir agora?
 Ai, ai, ai... a meta ficou mais longe.
+Ah, a doce arte de errar com confiança.
+Perdeu pontos. A vida cobra juros, {nome}.
+Nobre tentativa. Péssimo resultado.
+Dizem que errar ensina. Você deve estar aprendendo muito.
+O desafio mordeu. Eu avisei, com sabedoria.
 
 [pulou desafio]
 Pulou? Fugir da questão não resolve, ela volta!
 Com medo, é? Ela te espera no fim da fila.
+Fugir é uma estratégia. Péssima, mas é.
+A questão volta, como as dívidas.
+O sábio enfrenta. O esperto pula. Você é qual?
 
 [tempo desafio]
 O tempo acabou! Pensar demais também é perigoso.
 Tempo! A questão volta mais tarde, {nome}.
+O tempo passou, e você ficou. Parado.
+Pensar é bom. Pensar demais é museu.
+Tempo! A questão volta, e eu também.
 
 [sequencia acertos]
 surpreso | {nome}, são três seguidas! Estou impressionado!
 surpreso | Que sequência! Será que você está colando de mim?
 feliz | Mandou bem demais! Continue nesse ritmo!
+surpreso | Três seguidas! Cuidado, {nome}: a modéstia também é virtude.
+feliz | Que sequência! Até eu fiquei impressionado, e eu vi tudo.
+surpreso | Isso é talento ou sorte? Continue e eu descubro.
 
 [sequencia erros]
 triste | Calma, {nome}... respire e releia o texto com atenção.
 duvida | Três seguidas? Hmm... vamos com mais cuidado!
 pensando | Dica: leia o texto antes de olhar as alternativas.
+pensando | Três erros seguidos, {nome}. Respire, releia, reflita.
+duvida | Insistir no erro tem seu charme. E só.
+triste | Todo sábio já errou muito. Você está no caminho!
+
+[sala de espera]
+neutro | Paciência, {nome}. Até a sabedoria precisa esperar o professor.
+pensando | O professor ainda não liberou. Aproveite para respirar.
+duvida | Ansioso? A espera também ensina, e sai de graça.
+feliz | Quando liberar, dê o seu melhor. Eu estarei aqui, observando.
+duvida | Tempo de sobra agora. Depois, o relógio não perdoa.
+neutro | Dizem que a pressa é inimiga da perfeição. Então fique à vontade.
+
+[resultado otimo]
+feliz | Excelente, {nome}! Nem eu faria melhor. (Faria, mas enfim.)
+surpreso | Quase perfeito. A sabedoria sorri, discretamente.
+feliz | Aplausos, {nome}. Guarde esse brilho para a prova.
+
+[resultado bom]
+feliz | Bom resultado! Falta pouco para a glória.
+pensando | Nada mal, {nome}. Veja a revisão: os erros têm muito a dizer.
+duvida | Bom. Não ótimo. Mas bom. Eu estou observando.
+
+[resultado medio]
+pensando | Na média, como a maioria. Você quer ser a maioria, {nome}?
+duvida | Metade da sabedoria já está aí. A outra metade está na revisão.
+neutro | Nem tanto ao mar, nem tanto à terra. Revise e volte mais forte.
+
+[resultado ruim]
+triste | Hoje não foi o seu dia, {nome}. Mas o dia seguinte existe.
+duvida | Hmm. A revisão será sua melhor amiga.
+triste | Não desanime. Todo sábio já foi um péssimo aluno. Eu fui.
+
+[resultado meta]
+feliz | Meta atingida! Confesso que duvidei, {nome}. Confesso.
+surpreso | Você venceu o desafio! Alguém anote a data.
+feliz | Desafio vencido. A sabedoria reconhece, a contragosto.
