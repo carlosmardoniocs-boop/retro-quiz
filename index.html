@@ -69,7 +69,8 @@
   .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
   .btn-jogo { background: var(--fundo-caixa); border: 1px solid var(--destaque); color: var(--destaque); font-family: inherit; font-size: 18px; touch-action: manipulation; border-radius: 6px; }
   .btn-jogo:active { background: var(--destaque); color: var(--fundo); }
-  .btn-pausa { font-size: 12px; padding: 8px 10px; }
+  .btn-pausa { font-size: 13px; padding: 10px 30px; }
+  .pausa-linha { display: flex; justify-content: center; margin-top: 26px; }
   .acoes { display: flex; gap: 14px; }
   .btn-acao { width: 62px; height: 62px; border-radius: 50%; }
   .rot-acao { font-size: 11px; color: var(--texto); text-align: center; margin-top: 4px; max-width: 70px; }
@@ -1077,11 +1078,13 @@ function telaJogo(def, origem) {
     acoes.appendChild(col);
   }
   controles.appendChild(dpad);
-  controles.appendChild(pausa);
   controles.appendChild(acoes);
+  const linhaPausa = el("div", "pausa-linha");
+  linhaPausa.appendChild(pausa);
   tela.appendChild(topo);
   tela.appendChild(moldura);
   tela.appendChild(controles);
+  tela.appendChild(linhaPausa);
 
   let recorde = 0;
   const chave = "recorde_" + def.id;
@@ -1129,7 +1132,7 @@ function telaJogo(def, origem) {
   J.visib = () => { if (document.visibilityState === "hidden" && !J.pausado && !J.fim) alternarPausa(); };
   J.ajustar = () => {
     const larg = (moldura.clientWidth || 340) - 20;
-    const altDisp = Math.max(120, (window.innerHeight || 640) - 350);
+    const altDisp = Math.max(120, (window.innerHeight || 640) - 400);
     const tam = Math.floor(Math.min(larg / (def.colunas * 0.6), altDisp / (def.linhas * 1.15), 24) * 10) / 10;
     pre.style.fontSize = tam + "px";
     pre.style.height = Math.ceil(def.linhas * 1.15 * tam) + "px";
@@ -1193,6 +1196,9 @@ async function telaEspera() {
   dica.className = "rodape-dica";
   dica.textContent = "Você entra sozinho assim que for liberado. Não feche o app.";
   corpo.appendChild(dica);
+  const lugarPersonagem = document.createElement("div");
+  corpo.appendChild(lugarPersonagem);
+  obterPersonagem().then(P => { if (P) { try { P.espera(lugarPersonagem); } catch (e) {} } });
   atualizarProgresso({ acao: "espera", quizAtual: "", pontos: 0, acertos: 0 });
   corpo.appendChild(criarBotao("Minijogos enquanto espera", () => { cancelarEspera(); telaMinijogos("espera"); }));
   corpo.appendChild(criarBotao("Voltar ao menu", () => { cancelarEspera(); atualizarProgresso({ acao: "" }); telaMenu(); }));
@@ -1681,6 +1687,9 @@ async function telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingi
 
   if (envioOk === true) await digitarParagrafo(corpo, "Resultado salvo.", "destaque-texto");
   else if (envioOk === false) await digitarParagrafo(corpo, "Não foi possível salvar o resultado (verifique a internet).", "erro-texto");
+
+  const P = await obterPersonagem();
+  if (P) { try { P.resultado(corpo, { acertos, respondidas: acertos + erros.length, total, cfg, atingiuMeta }); } catch (e) {} }
 
   if (erros.length > 0) {
     corpo.appendChild(linhaOrnamento("-"));
