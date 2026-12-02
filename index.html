@@ -114,7 +114,8 @@
 
 <script type="module">
   import { initializeApp } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-app.js";
-  import { getFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, deleteDoc, query, where } from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  import * as fsm from "https://www.gstatic.com/firebasejs/10.8.0/firebase-firestore.js";
+  const { getFirestore, initializeFirestore, doc, getDoc, setDoc, onSnapshot, collection, getDocs, deleteDoc, query, where } = fsm;
 
   const firebaseConfig = {
   apiKey: "AIzaSyAMZ1JGuFFkaFSI1denzSKY_aPjgH_3rws",
@@ -128,7 +129,14 @@
 
   try {
     const appFirebase = initializeApp(firebaseConfig);
-    window.firestoreDB = getFirestore(appFirebase);
+    let db;
+    try {
+      db = initializeFirestore(appFirebase, { experimentalAutoDetectLongPolling: true, localCache: fsm.persistentLocalCache({ tabManager: fsm.persistentMultipleTabManager() }) });
+    } catch (e1) {
+      try { db = initializeFirestore(appFirebase, { experimentalAutoDetectLongPolling: true }); }
+      catch (e2) { db = getFirestore(appFirebase); }
+    }
+    window.firestoreDB = db;
     window.firestoreDoc = doc;
     window.firestoreGetDoc = getDoc;
     window.firestoreSetDoc = setDoc;
@@ -267,7 +275,7 @@ function carregarPlayerMidi() {
         p.addEventListener("load", () => {
           if (indiceTrilha !== 0 && ehMidi(listaTrilhas[indiceTrilha])) {
             aplicarVolumeTrilha();
-            try { p.start(); } catch (e) {}
+            try { p.start(); if (estadoTrilha === "carregando") estadoTrilha = "tocando"; } catch (e) {}
           }
         });
         document.body.appendChild(p);
@@ -286,24 +294,43 @@ function pararTrilha() {
   if (playerMidi) { try { playerMidi.stop(); } catch (e) {} try { playerMidi.removeAttribute("src"); } catch (e) {} }
 }
 
+let estadoTrilha = "parada";
+let tokenTrilha = 0;
+let LIMITE_MIDI_MS = 30000;
+const TEXTO_ESTADO_TRILHA = {
+  parada: "",
+  carregando: "Carregando música...",
+  tocando: "Tocando ♪",
+  erro: "Não consegui tocar a música. Toque em Tentar de novo. (Arquivos mp3 carregam bem mais rápido.)",
+};
+function textoEstadoTrilha() { return TEXTO_ESTADO_TRILHA[estadoTrilha] || ""; }
+
 async function aplicarTrilha() {
   pararTrilha();
-  if (indiceTrilha === 0) return;
+  const meu = ++tokenTrilha;
+  if (indiceTrilha === 0) { estadoTrilha = "parada"; return; }
+  estadoTrilha = "carregando";
   const nome = listaTrilhas[indiceTrilha];
   const caminho = "trilhas/" + nome;
   if (ehMidi(nome)) {
+    setTimeout(() => { if (meu === tokenTrilha && estadoTrilha === "carregando") estadoTrilha = "erro"; }, LIMITE_MIDI_MS);
     try {
       const p = await carregarPlayerMidi();
-      if (indiceTrilha === 0 || listaTrilhas[indiceTrilha] !== nome) return;
+      if (meu !== tokenTrilha) return;
       try { if (window.Tone) Tone.start(); } catch (e) {}
       aplicarVolumeTrilha();
       p.src = caminho;
-    } catch (e) {}
+    } catch (e) { if (meu === tokenTrilha) estadoTrilha = "erro"; }
   } else {
     if (!audioTrilha) { audioTrilha = new Audio(); audioTrilha.loop = true; }
     aplicarVolumeTrilha();
+    audioTrilha.onerror = () => { if (meu === tokenTrilha) estadoTrilha = "erro"; };
     audioTrilha.src = caminho;
-    try { const r = audioTrilha.play(); if (r && r.catch) r.catch(() => {}); } catch (e) {}
+    try {
+      const r = audioTrilha.play();
+      if (r && r.then) r.then(() => { if (meu === tokenTrilha) estadoTrilha = "tocando"; }).catch(() => { if (meu === tokenTrilha) estadoTrilha = "erro"; });
+      else estadoTrilha = "tocando";
+    } catch (e) { estadoTrilha = "erro"; }
   }
 }
 
@@ -330,6 +357,22 @@ async function jaRespondeuQuiz(quiz, aluno) {
   } catch (e) {
     return false;
   }
+}
+
+async function lerTentativa(quiz, aluno) {
+  if (!window.firebasePronto) return null;
+  try {
+    const snap = await window.firestoreGetDoc(window.firestoreDoc(window.firestoreDB, "resultados", idDocumentoResultado(quiz, aluno)));
+    return snap.exists() ? (snap.data() || null) : null;
+  } catch (e) { return null; }
+}
+
+function ordemDaRetomada(perguntas, d, desafio) {
+  const porIndice = new Map(perguntas.map(q => [q.indiceOriginal, q]));
+  const pendente = (r) => r === "-" || r == null || (desafio && (r === "P" || r === "T"));
+  let indices = Array.isArray(d.fila) ? d.fila.filter(i => porIndice.has(i)) : [];
+  if (!indices.length) indices = d.respostas.map((r, i) => i).filter(i => pendente(d.respostas[i]));
+  return indices.map(i => porIndice.get(i));
 }
 
 async function gravarTentativa(quiz, campos) {
@@ -759,6 +802,7 @@ async function prosseguirTurma(turma) {
     ALUNO_ATUAL = turma.titulo;
     ALUNO_TURMA = null;
     ALUNO_REGISTRA = false;
+    ligarGuardaVoltar();
     telaMenu();
     return;
   }
@@ -798,7 +842,7 @@ function idSessao(aluno) {
   return String(aluno).replace(/[^a-zA-Z0-9À-ÿ]/g, "_");
 }
 
-let QUIZ_ATIVO = false, SAIDAS_QUIZ = 0, EMPILHADOS = 0, FORA_DO_APP = false;
+let QUIZ_ATIVO = false, SAIDAS_QUIZ = 0, EMPILHADOS = 0, FORA_DO_APP = false, GUARDA_ATIVA = false;
 
 function avisoTemporario(texto) {
   let el = document.getElementById("aviso-temp");
@@ -825,25 +869,47 @@ function registrarPresenca(fora) {
 function iniciarQuizAtivo() {
   QUIZ_ATIVO = true;
   SAIDAS_QUIZ = 0;
-  try { history.pushState(null, "", location.href); EMPILHADOS++; } catch (e) {}
 }
 
 function encerrarQuizAtivo() {
   QUIZ_ATIVO = false;
-  if (EMPILHADOS > 0) {
-    const n = EMPILHADOS;
-    EMPILHADOS = 0;
-    try { history.go(-n); } catch (e) {}
-  }
 }
+
+function comTempo(promessa, ms) {
+  return Promise.race([Promise.resolve(promessa), new Promise(res => setTimeout(() => res("pendente"), ms))]);
+}
+
+function atualizarFaixaOffline() {
+  let el = document.getElementById("faixa-offline");
+  const offline = typeof navigator !== "undefined" && navigator.onLine === false;
+  if (!offline) { if (el) el.style.display = "none"; return; }
+  if (!el) {
+    el = document.createElement("div");
+    el.id = "faixa-offline";
+    el.style.cssText = "position:fixed;left:0;right:0;top:0;z-index:60;background:var(--erro);color:var(--fundo);text-align:center;padding:6px 10px;font-size:13px;font-weight:bold;";
+    el.textContent = "SEM CONEXÃO: suas respostas ficam guardadas e serão enviadas quando a internet voltar.";
+    document.body.appendChild(el);
+  }
+  el.style.display = "block";
+}
+window.addEventListener("offline", atualizarFaixaOffline);
+window.addEventListener("online", atualizarFaixaOffline);
+
+function reabastecerGuarda() {
+  if (!GUARDA_ATIVA) return;
+  try { while (EMPILHADOS < 4) { history.pushState(null, "", location.href); EMPILHADOS++; } } catch (e) {}
+}
+function ligarGuardaVoltar() { GUARDA_ATIVA = true; reabastecerGuarda(); }
+document.addEventListener("click", reabastecerGuarda, true);
 
 document.addEventListener("visibilitychange", () => registrarPresenca(document.visibilityState === "hidden"));
 window.addEventListener("pagehide", () => registrarPresenca(true));
 window.addEventListener("pageshow", () => registrarPresenca(false));
 window.addEventListener("popstate", () => {
-  if (!QUIZ_ATIVO) return;
-  try { history.pushState(null, "", location.href); EMPILHADOS++; } catch (e) {}
-  avisoTemporario("Quiz em andamento: use os botões do jogo.");
+  if (EMPILHADOS > 0) EMPILHADOS--;
+  if (!GUARDA_ATIVA) return;
+  avisoTemporario(QUIZ_ATIVO ? "Quiz em andamento: use os botões do jogo." : "Use os botões do jogo. Para sair, toque em Trocar de usuário.");
+  reabastecerGuarda();
 });
 
 function atualizarProgresso(campos) {
@@ -911,12 +977,13 @@ function encerrarEscutaLocal() {
 }
 
 async function sairDaSessao() {
+  GUARDA_ATIVA = false;
   const alunoAnterior = ALUNO_ATUAL;
   encerrarEscutaLocal();
   if (alunoAnterior && window.firebasePronto) {
     try {
       const ref = window.firestoreDoc(window.firestoreDB, "sessoes", idSessao(alunoAnterior));
-      await window.firestoreSetDoc(ref, { ativo: false }, { merge: true });
+      await comTempo(window.firestoreSetDoc(ref, { ativo: false }, { merge: true }), 1500);
     } catch (e) {}
   }
   telaLogin();
@@ -960,6 +1027,7 @@ function prosseguirLoginConfirmado(turma, aluno) {
   ALUNO_ATUAL = aluno.nome;
   ALUNO_TURMA = turma.titulo;
   ALUNO_REGISTRA = true;
+  ligarGuardaVoltar();
   abrirSessao(aluno.nome, turma.titulo);
   telaMenu();
 }
@@ -1324,6 +1392,16 @@ async function telaConfiguracoes() {
     toqueInicialX = null;
   });
   corpo.appendChild(linhaTrilha);
+  const estadoEl = document.createElement("p");
+  corpo.appendChild(estadoEl);
+  const pintarEstado = () => {
+    if (estadoEl.isConnected === false) return;
+    estadoEl.className = estadoTrilha === "erro" ? "erro-texto" : "rodape-dica";
+    estadoEl.textContent = textoEstadoTrilha();
+    setTimeout(pintarEstado, 1000);
+  };
+  pintarEstado();
+  if (indiceTrilha !== 0) corpo.appendChild(criarBotao("Tentar tocar de novo", () => { aplicarTrilha(); telaConfiguracoes(); }));
 
   titulo("Volume da trilha:");
   for (const v of VOLUMES_TRILHA) {
@@ -1375,10 +1453,15 @@ async function telaCategorias() {
       if (await salaBloqueada()) { telaEspera(); return; }
       if (ALUNO_REGISTRA) {
         const feito = await jaRespondeuQuiz(nome, ALUNO_ATUAL);
+        if (feito === "andamento") {
+          const dados = await lerTentativa(nome, ALUNO_ATUAL);
+          const cfgQ = await carregarConfigQuiz(nome);
+          if (dados && (cfgQ.retomar !== "liberacao" || dados.liberadoRetomar === true)) { telaQuiz(arquivo, { retomar: dados }); return; }
+        }
         if (feito) {
           const avisoCorpo = cabecalho("Categorias");
-          await digitarParagrafo(avisoCorpo, feito === "andamento" ? "Você já iniciou este quiz e saiu antes de terminar." : "Você já concluiu este quiz.", "erro-texto");
-          await digitarParagrafo(avisoCorpo, "Fale com seu professor se precisar refazer.");
+          await digitarParagrafo(avisoCorpo, feito === "andamento" ? "Você saiu antes de terminar este quiz." : "Você já concluiu este quiz.", "erro-texto");
+          await digitarParagrafo(avisoCorpo, feito === "andamento" ? "Peça ao professor para liberar a continuação e toque no quiz de novo." : "Fale com seu professor se precisar refazer.");
           avisoCorpo.appendChild(criarBotao("Voltar", telaCategorias));
           return;
         }
@@ -1389,7 +1472,7 @@ async function telaCategorias() {
   corpo.appendChild(criarBotao("Voltar", telaMenu));
 }
 
-const CONFIG_PADRAO = { ordem: "aleatoria", pontuacao: "dez", tempo: 0, modo: "normal", ganho: 1, perda: 1, meta: 10 };
+const CONFIG_PADRAO = { ordem: "aleatoria", pontuacao: "dez", tempo: 0, modo: "normal", ganho: 1, perda: 1, meta: 10, retomar: "auto" };
 
 async function carregarConfigQuiz(nome) {
   const cfg = Object.assign({}, CONFIG_PADRAO);
@@ -1511,7 +1594,7 @@ async function obterPersonagem() {
   } catch (e) { return null; }
 }
 
-async function telaQuiz(arquivo) {
+async function telaQuiz(arquivo, opcoes) {
   const nomeQuiz = arquivo.replace(".txt", "");
   const corpo = cabecalho(NOME_JOGO);
   let perguntas;
@@ -1531,7 +1614,13 @@ async function telaQuiz(arquivo) {
 
   perguntas.forEach((q, i) => { q.indiceOriginal = i; });
   const total = perguntas.length;
-  const ordem = cfg.ordem === "sequencial" ? perguntas.slice() : embaralhar(perguntas);
+  const retomada = opcoes && opcoes.retomar ? opcoes.retomar : null;
+  if (retomada && (!Array.isArray(retomada.respostas) || retomada.respostas.length !== total)) {
+    await digitarParagrafo(corpo, "Esse quiz foi alterado depois que você começou. Fale com o professor.", "erro-texto");
+    corpo.appendChild(criarBotao("Voltar", telaCategorias));
+    return;
+  }
+  const ordem = retomada ? ordemDaRetomada(perguntas, retomada, desafio) : (cfg.ordem === "sequencial" ? perguntas.slice() : embaralhar(perguntas));
   const gabaritoLista = perguntas.map(q => MAPA_POSICAO_LETRA[normalizarAlternativa(q.resposta)] || "?");
   const respostasLista = new Array(total).fill("-");
   let pontos = 0;
@@ -1539,22 +1628,48 @@ async function telaQuiz(arquivo) {
   let atingiuMeta = false;
   const erros = [];
 
-  const fila = ordem.slice();
+  if (retomada) {
+    retomada.respostas.forEach((r, i) => { respostasLista[i] = r; });
+    pontos = Number(retomada.nota) || 0;
+    acertos = Number(retomada.acertos) || 0;
+    respostasLista.forEach((r, i) => {
+      if (r === "-" || r == null || (desafio && (r === "P" || r === "T")) || r === gabaritoLista[i]) return;
+      const q = perguntas[i];
+      const iCerta = parseInt(normalizarAlternativa(q.resposta) || "0", 10) - 1;
+      const altC = q.alternativas[iCerta];
+      erros.push({ item: q.item, rotulo: altC ? altC.rotulo : "?", texto: altC ? altC.texto : "", explicacao: q.explicacao || "" });
+    });
+    if (desafio && pontos >= cfg.meta) atingiuMeta = true;
+  }
+
+  const fila = atingiuMeta ? [] : ordem.slice();
   const P = await obterPersonagem();
-  if (P) { try { await P.apresentar(corpo, { cfg, total, nome: nomeQuiz }); } catch (e) {} }
-  const inicioOk = await gravarTentativa(nomeQuiz, {
-    quiz: nomeQuiz, turma: ALUNO_TURMA, aluno: ALUNO_ATUAL,
-    gabarito: gabaritoLista, respostas: respostasLista.slice(),
-    acertos: 0, nota: 0, config: cfg, atingiuMeta: false,
-    status: "andamento", inicio: new Date().toISOString(), data: new Date().toISOString(),
-  });
+  if (P && !retomada) { try { await P.apresentar(corpo, { cfg, total, nome: nomeQuiz }); } catch (e) {} }
+  let inicioOk;
+  if (retomada) {
+    inicioOk = true;
+    gravarTentativa(nomeQuiz, { status: "andamento", liberadoRetomar: false, retomadas: (Number(retomada.retomadas) || 0) + 1, retomadoEm: new Date().toISOString(), data: new Date().toISOString() });
+  } else {
+    inicioOk = await comTempo(gravarTentativa(nomeQuiz, {
+      quiz: nomeQuiz, turma: ALUNO_TURMA, aluno: ALUNO_ATUAL,
+      gabarito: gabaritoLista, respostas: respostasLista.slice(), fila: ordem.map(q => q.indiceOriginal),
+      acertos: 0, nota: 0, config: cfg, atingiuMeta: false,
+      status: "andamento", inicio: new Date().toISOString(), data: new Date().toISOString(),
+    }), 8000);
+  }
+  if (inicioOk === "pendente") avisoTemporario("Sem conexão: seu progresso será enviado quando a internet voltar.");
   if (inicioOk === false) {
     await digitarParagrafo(corpo, "Não consegui registrar o início do quiz. Verifique a internet e tente de novo.", "erro-texto");
     corpo.appendChild(criarBotao("Voltar", telaCategorias));
     return;
   }
   iniciarQuizAtivo();
-  atualizarProgresso({ quizAtual: nomeQuiz, acao: "lendo", pontos: 0, acertos: 0, total: total, modo: cfg.modo, fora: false, saidas: 0 });
+  if (retomada) SAIDAS_QUIZ = Number(retomada.saidas) || 0;
+  atualizarProgresso({ quizAtual: nomeQuiz, acao: "lendo", pontos: pontos, acertos: acertos, total: total, modo: cfg.modo, fora: false, saidas: SAIDAS_QUIZ });
+  if (retomada && fila.length > 0) {
+    await digitarParagrafo(corpo, "Retomando de onde você parou: questão " + (total - fila.length + 1) + " de " + total + ".", "destaque-texto");
+    await new Promise(r => corpo.appendChild(criarBotao("Continuar", r)));
+  }
 
   while (fila.length > 0) {
     const questao = fila.shift();
@@ -1626,7 +1741,7 @@ async function telaQuiz(arquivo) {
     pontos = pontos + pontuarQuestao(cfg, total, resultado);
     if (resultado === "acertou") acertos += 1;
     atualizarProgresso({ acao: resultado, pontos: pontos, acertos: acertos });
-    gravarTentativa(nomeQuiz, { respostas: respostasLista.slice(), acertos: acertos, nota: Math.round(pontos * 100) / 100, saidas: SAIDAS_QUIZ, data: new Date().toISOString() });
+    gravarTentativa(nomeQuiz, { respostas: respostasLista.slice(), fila: fila.map(q => q.indiceOriginal).concat(resultado === "pulou" ? [questao.indiceOriginal] : []), acertos: acertos, nota: Math.round(pontos * 100) / 100, saidas: SAIDAS_QUIZ, data: new Date().toISOString() });
 
     const feedback = document.createElement("p");
     if (resultado === "acertou") {
@@ -1665,14 +1780,15 @@ async function telaQuiz(arquivo) {
     if (atingiuMeta) break;
   }
 
-  atualizarProgresso({ acao: "terminou", pontos: Math.round(pontos * 100) / 100, acertos: acertos });
+  atualizarProgresso({ acao: "terminou", pontos: Math.round(pontos * 100) / 100, acertos: acertos, fora: false });
   encerrarQuizAtivo();
   pontos = Math.round(pontos * 100) / 100;
-  const envioOk = await enviarResultado(nomeQuiz, gabaritoLista, respostasLista, acertos, pontos, cfg, atingiuMeta);
-  await telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingiuMeta);
+  const envio = enviarResultado(nomeQuiz, gabaritoLista, respostasLista, acertos, pontos, cfg, atingiuMeta);
+  const envioOk = await comTempo(envio, 6000);
+  await telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingiuMeta, envio);
 }
 
-async function telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingiuMeta) {
+async function telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingiuMeta, envio) {
   const corpo = cabecalho("Resultado");
   if (cfg.modo === "desafio") {
     await digitarParagrafo(corpo, `Pontos: ${fmt(pontos)} (meta ${cfg.meta})${atingiuMeta ? " - meta atingida!" : ""}`, "destaque-texto");
@@ -1687,6 +1803,13 @@ async function telaResultado(pontos, acertos, total, erros, envioOk, cfg, atingi
 
   if (envioOk === true) await digitarParagrafo(corpo, "Resultado salvo.", "destaque-texto");
   else if (envioOk === false) await digitarParagrafo(corpo, "Não foi possível salvar o resultado (verifique a internet).", "erro-texto");
+  else if (envioOk === "pendente") {
+    const linhaEnvio = document.createElement("p");
+    linhaEnvio.className = "erro-texto";
+    linhaEnvio.textContent = "Sem conexão: seu resultado está guardado e será enviado quando a internet voltar. Se fechar o app, ele segue na próxima vez que você abrir com internet.";
+    corpo.appendChild(linhaEnvio);
+    Promise.resolve(envio).then(ok => { linhaEnvio.className = ok === false ? "erro-texto" : "destaque-texto"; linhaEnvio.textContent = ok === false ? "Não foi possível enviar o resultado. Avise o professor." : "Resultado enviado."; });
+  }
 
   const P = await obterPersonagem();
   if (P) { try { P.resultado(corpo, { acertos, respondidas: acertos + erros.length, total, cfg, atingiuMeta }); } catch (e) {} }
