@@ -9,7 +9,7 @@ window.telaProfessor = function () {
   corpo.appendChild(criarBotao("Sair do painel", telaLogin));
   const versao = document.createElement("p");
   versao.className = "rodape-dica";
-  versao.textContent = "painel v11 (minijogos)";
+  versao.textContent = "painel v14 (rede e retomada)";
   corpo.appendChild(versao);
 };
 
@@ -57,6 +57,7 @@ async function profConfigQuiz(nome, cfgEmEdicao) {
     ciclo("Pontuação", "pontuacao", ["dez", "pontos"], v => v === "dez" ? "Nota de 0 a 10" : "1 ponto por questão");
   }
   ciclo("Tempo por questão", "tempo", [0, 15, 30, 45, 60, 90, 120], v => v ? v + "s" : "Livre");
+  ciclo("Se o aluno sair no meio", "retomar", ["auto", "liberacao"], v => v === "liberacao" ? "Só com a minha liberação" : "Retoma sozinho");
   if (cfg.modo === "desafio") {
     ciclo("Pontos por acerto", "ganho", [0.5, 1, 2, 5], v => "+" + v);
     ciclo("Pontos por erro", "perda", [0, 0.5, 1, 2, 5], v => "-" + v);
@@ -112,7 +113,10 @@ function profEstadoAluno(s, agora) {
   if (!s.ativo) return est("offline", "offline", OFF, OFF, false);
   if (s.fora) return est("fora do app", "fora", AMBAR, AMBAR, false);
   const parado = !s.ultimoPing || (agora - new Date(s.ultimoPing).getTime()) > 60000;
-  if (parado) return est("offline", "offline", OFF, OFF, false);
+  if (parado) {
+    const seg = s.ultimoPing ? Math.round((agora - new Date(s.ultimoPing).getTime()) / 1000) : 0;
+    return est("sem sinal" + (seg ? " há " + (seg < 90 ? seg + "s" : Math.round(seg / 60) + " min") : ""), "offline", OFF, OFF, false);
+  }
   if (!s.acao) return { quiz: "—", acao: "no menu", codigo: "menu", pontos: "—", cor: "var(--texto)", corQuiz: ON, on: true };
   const cores = { lendo: "var(--texto)", acertou: ON, errou: ERRO, pulou: AMBAR, tempo: AMBAR, terminou: ON, espera: AMBAR };
   const nomes = { tempo: "tempo esgotado", espera: "na espera", minijogo: "no minijogo" };
@@ -253,7 +257,18 @@ async function profResultadosAluno(turma, aluno) {
   if (!docs.length) await digitarParagrafo(corpo, "Nenhum resultado registrado.");
   for (const d of docs) {
     const r = d.data();
-    const rotulo = r.quiz + (r.status === "andamento" ? " — NÃO CONCLUÍDO (parcial " : " — nota ") + fmt(r.nota) + (r.status === "andamento" ? ")" : "");
+    const emAndamento = r.status === "andamento";
+    const completo = emAndamento && Array.isArray(r.respostas) && r.respostas.length > 0 && !r.respostas.some(x => x == null || x === "-");
+    const extra = (r.saidas ? " ⚠" + r.saidas + " saídas" : "") + (r.retomadas ? " ↺" + r.retomadas + " retomadas" : "");
+    const rotulo = r.quiz + (completo ? " — RESPONDEU TUDO, falta o envio final (" : emAndamento ? " — NÃO CONCLUÍDO (parcial " : " — nota ") + fmt(r.nota) + (emAndamento ? ")" : "") + extra;
+    if (emAndamento) {
+      const lib = criarBotao("", async () => {
+        try { await fs.setDoc(d.ref, { liberadoRetomar: true }, { merge: true }); lib.textContent = "Liberado: o aluno já pode continuar ✓"; }
+        catch (e) { lib.textContent = "Não consegui liberar" + profMotivoErro(e); }
+      }, false, { semSom: true });
+      lib.textContent = (completo ? "Liberar para finalizar: " : "Liberar para continuar: ") + r.quiz;
+      corpo.appendChild(lib);
+    }
     let pendente = false;
     const b = criarBotao("", async () => {
       if (!pendente) { pendente = true; b.textContent = "Toque de novo para APAGAR: " + rotulo; return; }
@@ -322,7 +337,7 @@ function profMontarPlanilha(roster, docs, quiz, turma) {
     contagemFaixas[faixa]++;
     somaNotas += pontos;
     respondentes++;
-    linhas.push({ nome, feito: true, parcial: d.status === "andamento", celulas, estados, acertos, pontos, faixa });
+    linhas.push({ nome, feito: true, parcial: d.status === "andamento" && (d.respostas || []).some(x => x == null || x === "-"), celulas, estados, acertos, pontos, faixa });
   }
   const percentuais = certos.map((c, i) => validos[i] ? Math.round(c / validos[i] * 1000) / 10 : null);
   const media = respondentes ? Math.round(somaNotas / respondentes * 100) / 100 : null;
