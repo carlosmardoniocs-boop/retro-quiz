@@ -6,10 +6,11 @@ window.telaProfessor = function () {
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Organizar quizzes', profOrganizarTurma));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Acompanhar turma', profEscolherTurma));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Gerar planilha', profEscolherTurmaPlanilha));
+  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Ranking dos minijogos', profRanking));
   corpo.appendChild(criarBotao("Sair do painel", telaLogin));
   const versao = document.createElement("p");
   versao.className = "rodape-dica";
-  versao.textContent = "painel v14 (rede e retomada)";
+  versao.textContent = "painel v15 (ranking)";
   corpo.appendChild(versao);
 };
 
@@ -532,4 +533,64 @@ async function profOrganizar(turma) {
   corpo.appendChild(criarBotao("Ocultar todos", () => { visiveis = []; salvar(); }));
   corpo.appendChild(criarBotao("Voltar", profOrganizarTurma));
   desenhar();
+}
+
+
+// ===== ETAPA 15: MODERAÇÃO DO RANKING DOS MINIJOGOS =====
+
+async function profRanking() {
+  const corpo = cabecalho("Ranking dos minijogos");
+  let itens = [];
+  try {
+    itens = (await buscarLista("minijogos/lista.txt")).map(l => { const p = l.split(" - "); return { id: p[0].trim(), titulo: (p[1] || p[0]).trim() }; });
+  } catch (e) {}
+  if (!itens.length) await digitarParagrafo(corpo, "Nenhum minijogo na lista.", "erro-texto");
+  for (const it of itens) corpo.appendChild(criarBotao('<span class="rotulo">›</span>' + it.titulo, () => profRankingJogo(it)));
+  corpo.appendChild(criarBotao("Voltar", window.telaProfessor));
+}
+
+async function profRankingJogo(jogo) {
+  const corpo = cabecalho("Ranking: " + jogo.titulo);
+  const voltar = criarBotao("Voltar", profRanking);
+  const fs = await import(PROF_FS_URL);
+  const db = window.firestoreDB;
+  const recs = []; const aps = {};
+  try {
+    const rs = await fs.getDocs(fs.query(fs.collection(db, "recordes"), fs.where("jogo", "==", jogo.id)));
+    rs.forEach(d => recs.push(Object.assign({ id: d.id }, d.data())));
+    const as = await fs.getDocs(fs.collection(db, "apelidos"));
+    as.forEach(d => { aps[d.id] = (d.data() || {}).apelido || ""; });
+  } catch (e) {
+    await digitarParagrafo(corpo, "Não consegui carregar" + profMotivoErro(e), "erro-texto");
+    corpo.appendChild(voltar);
+    return;
+  }
+  recs.sort((a, b) => (Number(b.melhor) || 0) - (Number(a.melhor) || 0));
+  const semana = semanaAtual();
+  if (!recs.length) await digitarParagrafo(corpo, "Ainda não há recordes neste jogo.");
+  for (const r of recs) {
+    const p = document.createElement("p");
+    p.textContent = (aps[r.idAluno] || "(sem apelido)") + " | " + r.aluno + " (" + r.turma + ") | semana: " + (r.semana === semana ? r.semanaMelhor : 0) + " | sempre: " + r.melhor;
+    corpo.appendChild(p);
+    const apagar = criarBotao("Apagar este recorde", async () => {
+      try { await fs.deleteDoc(fs.doc(db, "recordes", r.id)); apagar.textContent = "Recorde apagado ✓"; }
+      catch (e) { apagar.textContent = "Não consegui apagar" + profMotivoErro(e); }
+    }, false, { semSom: true });
+    const novo = criarBotao("Pedir novo apelido", async () => {
+      try { await fs.setDoc(fs.doc(db, "apelidos", r.idAluno), { apelido: "" }, { merge: true }); novo.textContent = "Apelido liberado ✓ (o aluno escolhe de novo)"; }
+      catch (e) { novo.textContent = "Não consegui" + profMotivoErro(e); }
+    }, false, { semSom: true });
+    corpo.appendChild(apagar);
+    corpo.appendChild(novo);
+  }
+  if (recs.length) {
+    let armado = false;
+    const zerar = criarBotao("Zerar o ranking deste jogo", async () => {
+      if (!armado) { armado = true; zerar.textContent = "Toque de novo para APAGAR TODOS os recordes deste jogo"; return; }
+      try { for (const r of recs) await fs.deleteDoc(fs.doc(db, "recordes", r.id)); zerar.textContent = "Ranking zerado ✓"; }
+      catch (e) { zerar.textContent = "Não consegui zerar" + profMotivoErro(e); }
+    }, false, { semSom: true });
+    corpo.appendChild(zerar);
+  }
+  corpo.appendChild(voltar);
 }
