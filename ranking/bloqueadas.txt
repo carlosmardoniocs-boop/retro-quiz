@@ -1,0 +1,22 @@
+;; Combinações de 3 letras que os alunos NÃO podem usar no ranking. Uma por linha, em maiúsculas.
+;; Acrescente as que quiser. Linhas começando com ;; são comentários.
+FDP
+PQP
+PUT
+CUZ
+BOS
+XXX
+SEX
+KKK
+FUC
+FUK
+FDS
+VSF
+TNC
+PNC
+PIK
+XOT
+ASS
+TIT
+DIK
+NZI
