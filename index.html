@@ -62,19 +62,23 @@
   @keyframes piscar-sinal { 50% { background: var(--destaque); color: var(--fundo); } }
   .voltar-jogo { flex: 0 0 auto; background: var(--fundo-caixa); border: 1px solid var(--linha); color: var(--texto); font-family: inherit; font-size: 14px; padding: 10px 14px; cursor: pointer; border-radius: 2px; }
   .moldura { border: 2px solid var(--destaque); background: var(--fundo-caixa); padding: 8px; margin-bottom: 12px; position: relative; }
-  .jogo-tela { margin: 0; white-space: pre; overflow: hidden; font-family: 'Courier New', 'IBM Plex Mono', monospace; line-height: 1.15; color: var(--destaque); }
+  .jogo-tela { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; margin: 0; white-space: pre; overflow: hidden; font-family: 'Courier New', 'IBM Plex Mono', monospace; line-height: 1.15; color: var(--destaque); }
   .jogo-placar { display: flex; justify-content: space-between; font-size: 13px; margin-top: 6px; border-top: 1px solid var(--linha); padding-top: 6px; }
   .jogo-aviso { position: absolute; left: 0; right: 0; top: 38%; text-align: center; color: var(--destaque); background: var(--fundo); padding: 8px; border-top: 1px solid var(--destaque); border-bottom: 1px solid var(--destaque); }
   .controles { display: flex; justify-content: space-between; align-items: center; user-select: none; -webkit-user-select: none; }
   .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
   .btn-jogo { background: var(--fundo-caixa); border: 1px solid var(--destaque); color: var(--destaque); font-family: inherit; font-size: 18px; touch-action: manipulation; border-radius: 6px; }
   .btn-jogo:active { background: var(--destaque); color: var(--fundo); }
+  .linha-ranking { white-space: pre; font-size: 15px; line-height: 1.7; color: var(--texto); }
+  .linha-ranking.minha { color: var(--destaque); font-weight: bold; }
+  .modal-caixa { max-width: 360px; margin: 18vh auto 0; background: var(--fundo-caixa); border: 2px solid var(--destaque); padding: 14px; }
+  .modal-caixa input { text-transform: uppercase; text-align: center; letter-spacing: 8px; font-size: 22px; }
   .btn-pausa { font-size: 13px; padding: 10px 30px; }
   .pausa-linha { display: flex; justify-content: center; margin-top: 26px; }
   .acoes { display: flex; gap: 14px; }
   .btn-acao { width: 62px; height: 62px; border-radius: 50%; }
   .rot-acao { font-size: 11px; color: var(--texto); text-align: center; margin-top: 4px; max-width: 70px; }
-  .arte { white-space: pre; overflow: hidden; line-height: 1.15; margin: 0 0 14px; color: var(--destaque); font-family: 'Courier New', 'IBM Plex Mono', monospace; }
+  .arte { -webkit-text-size-adjust: 100%; text-size-adjust: 100%; white-space: pre; overflow: hidden; line-height: 1.15; margin: 0 0 14px; color: var(--destaque); font-family: 'Courier New', 'IBM Plex Mono', monospace; }
   .destaque-texto { color: var(--destaque); }
   .erro-texto { color: var(--erro); }
   .opcao {
@@ -141,6 +145,11 @@
     window.firestoreGetDoc = getDoc;
     window.firestoreSetDoc = setDoc;
     window.firestoreOnSnapshot = onSnapshot;
+    window.firestoreCollection = collection;
+    window.firestoreGetDocs = getDocs;
+    window.firestoreQuery = query;
+    window.firestoreWhere = where;
+    window.firestoreDeleteDoc = deleteDoc;
     window.firestoreCollection = collection;
     window.firestoreGetDocs = getDocs;
     window.firestoreDeleteDoc = deleteDoc;
@@ -445,6 +454,21 @@ async function digitarParagrafo(container, texto, classe) {
   await digitar(p, String(texto).replace(/\s+$/, ""), classe);
 }
 
+// Mede quanto o navegador realmente ocupa por caractere (largura e altura de linha, em fração do tamanho da fonte).
+// Assim o desenho cabe mesmo quando a fonte do aparelho é diferente ou a fonte do sistema está ampliada.
+function medirFonte(contexto) {
+  try {
+    const sonda = document.createElement("pre");
+    sonda.style.cssText = "position:absolute;visibility:hidden;margin:0;padding:0;border:0;white-space:pre;width:max-content;font-family:inherit;font-size:100px;line-height:1.15;left:0;top:0;";
+    sonda.textContent = "M".repeat(20) + "\nM";
+    (contexto || document.body).appendChild(sonda);
+    const r = sonda.getBoundingClientRect ? sonda.getBoundingClientRect() : null;
+    if (sonda.remove) sonda.remove();
+    if (r && r.width > 0 && r.height > 0) return { rw: r.width / 20 / 100, rh: r.height / 2 / 100 };
+  } catch (e) {}
+  return { rw: 0.6, rh: 1.15 };
+}
+
 async function desenharArte(corpo, linhas) {
   linhas = linhas.map(l => l.replace(/\s+$/, ""));
   while (linhas.length && linhas[linhas.length - 1] === "") linhas.pop();
@@ -454,7 +478,7 @@ async function desenharArte(corpo, linhas) {
   corpo.appendChild(pre);
   const maxLen = Math.max(1, ...linhas.map(l => l.length));
   const largura = corpo.clientWidth || 320;
-  pre.style.fontSize = Math.max(4, Math.min(15, Math.floor(largura / (maxLen * 0.6) * 10) / 10)) + "px";
+  pre.style.fontSize = Math.max(4, Math.min(15, Math.floor(largura / (maxLen * medirFonte(corpo).rw) * 10) / 10)) + "px";
   if (CONFIG.velocidade === 0 || PULAR_TELA) { pre.textContent = linhas.join("\n"); return; }
   for (let k = 0; k < linhas.length; k++) {
     if (PULAR_TELA) { pre.textContent = linhas.join("\n"); return; }
@@ -500,7 +524,7 @@ async function tocarAnimacao(corpo, txt) {
   pre.className = "arte";
   corpo.appendChild(pre);
   const maxLen = Math.max(1, ...a.quadros[0].split("\n").map(l => l.length));
-  pre.style.fontSize = Math.max(4, Math.min(15, Math.floor((corpo.clientWidth || 320) / (maxLen * 0.6) * 10) / 10)) + "px";
+  pre.style.fontSize = Math.max(4, Math.min(15, Math.floor((corpo.clientWidth || 320) / (maxLen * medirFonte(corpo).rw) * 10) / 10)) + "px";
   let i = 0;
   pre.textContent = a.quadros[0];
   const id = setInterval(() => {
@@ -1074,6 +1098,154 @@ function pararJogoAtual() {
   JOGO = null;
 }
 
+// ================= RECORDES E RANKING (estilo fliperama) =================
+
+let APELIDO_RECUSADO = false;
+
+function semanaAtual(data) {
+  const d = data ? new Date(data) : new Date();
+  const t = new Date(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()));
+  const dia = t.getUTCDay() || 7;
+  t.setUTCDate(t.getUTCDate() + 4 - dia);
+  const inicio = new Date(Date.UTC(t.getUTCFullYear(), 0, 1));
+  const n = Math.ceil(((t - inicio) / 86400000 + 1) / 7);
+  return t.getUTCFullYear() + "-W" + String(n).padStart(2, "0");
+}
+
+async function lerBloqueadas() {
+  try { return (await buscarLista("ranking/bloqueadas.txt")).filter(l => !l.startsWith(";;")).map(l => l.trim().toUpperCase()); }
+  catch (e) { return []; }
+}
+
+function apelidoValido(txt, bloqueadas) {
+  const a = String(txt || "").trim().toUpperCase();
+  if (!/^[A-Z]{3}$/.test(a)) return { ok: false, motivo: "Use exatamente 3 letras, de A a Z." };
+  if ((bloqueadas || []).includes(a)) return { ok: false, motivo: "Essas letras não podem ser usadas. Escolha outras." };
+  return { ok: true, apelido: a };
+}
+
+function prontoParaRanking() { return !!(ALUNO_REGISTRA && ALUNO_TURMA && window.firebasePronto); }
+
+async function lerApelido(aluno) {
+  try {
+    const snap = await window.firestoreGetDoc(window.firestoreDoc(window.firestoreDB, "apelidos", idSessao(aluno)));
+    return snap.exists() ? ((snap.data() || {}).apelido || "") : "";
+  } catch (e) { return ""; }
+}
+
+async function salvarApelido(aluno, turma, apelido) {
+  await window.firestoreSetDoc(window.firestoreDoc(window.firestoreDB, "apelidos", idSessao(aluno)), { aluno, turma, apelido, data: new Date().toISOString() }, { merge: true });
+}
+
+async function lerRecordePessoal(jogo) {
+  if (!prontoParaRanking()) return 0;
+  try {
+    const snap = await window.firestoreGetDoc(window.firestoreDoc(window.firestoreDB, "recordes", jogo + "__" + idSessao(ALUNO_ATUAL)));
+    return snap.exists() ? (Number((snap.data() || {}).melhor) || 0) : 0;
+  } catch (e) { return 0; }
+}
+
+async function enviarRecorde(jogo, pontos) {
+  if (!prontoParaRanking() || !(pontos > 0)) return null;
+  const ref = window.firestoreDoc(window.firestoreDB, "recordes", jogo + "__" + idSessao(ALUNO_ATUAL));
+  let dados = {};
+  try { const snap = await window.firestoreGetDoc(ref); dados = snap.exists() ? (snap.data() || {}) : {}; } catch (e) { return null; }
+  const semana = semanaAtual();
+  const melhor = Math.max(Number(dados.melhor) || 0, pontos);
+  const semanaMelhor = dados.semana === semana ? Math.max(Number(dados.semanaMelhor) || 0, pontos) : pontos;
+  const novoPessoal = pontos > (Number(dados.melhor) || 0);
+  if (!novoPessoal && dados.semana === semana && semanaMelhor === (Number(dados.semanaMelhor) || 0)) return { novo: false };
+  await window.firestoreSetDoc(ref, { jogo, aluno: ALUNO_ATUAL, idAluno: idSessao(ALUNO_ATUAL), turma: ALUNO_TURMA, melhor, semana, semanaMelhor, data: new Date().toISOString() }, { merge: true });
+  return { novo: novoPessoal, melhor, semanaMelhor };
+}
+
+async function carregarRanking(jogoId) {
+  const db = window.firestoreDB;
+  const rs = await window.firestoreGetDocs(window.firestoreQuery(window.firestoreCollection(db, "recordes"), window.firestoreWhere("jogo", "==", jogoId)));
+  const as = await window.firestoreGetDocs(window.firestoreCollection(db, "apelidos"));
+  const recordes = []; rs.forEach(d => recordes.push(d.data()));
+  const apelidos = {}; as.forEach(d => { apelidos[d.id] = (d.data() || {}).apelido || ""; });
+  return { recordes, apelidos };
+}
+
+function montarRanking(recordes, apelidos, op) {
+  const semana = op.semana || semanaAtual();
+  const sempre = op.periodo === "sempre";
+  const linhas = recordes.map(r => ({
+    idAluno: r.idAluno, aluno: r.aluno, turma: r.turma, apelido: apelidos[r.idAluno] || "",
+    pontos: sempre ? (Number(r.melhor) || 0) : (r.semana === semana ? (Number(r.semanaMelhor) || 0) : 0), data: r.data || "",
+  })).filter(x => x.pontos > 0 && x.apelido && (op.escopo !== "turma" || x.turma === op.turma));
+  linhas.sort((a, b) => b.pontos - a.pontos || String(a.data).localeCompare(String(b.data)));
+  linhas.forEach((x, i) => { x.posicao = i + 1; });
+  return linhas;
+}
+
+function linhaRanking(pos, apelido, pontos) {
+  const esq = String(pos).padStart(2, " ") + "  " + apelido + " ";
+  const dir = " " + String(pontos).padStart(6, " ");
+  return esq + ".".repeat(Math.max(2, 32 - esq.length - dir.length)) + dir;
+}
+
+async function aoFimDeJogo(def, pontos) {
+  if (!(pontos > 0) || !prontoParaRanking()) return;
+  let apelido = await lerApelido(ALUNO_ATUAL);
+  if (!apelido) { if (APELIDO_RECUSADO) return; apelido = await pedirApelido(pontos); if (!apelido) return; }
+  const r = await comTempo(enviarRecorde(def.id, pontos), 6000);
+  if (r && r.novo) avisoTemporario("Novo recorde enviado ao ranking!");
+}
+
+async function pedirApelido(pontos) {
+  const bloqueadas = await lerBloqueadas();
+  return new Promise(resolver => {
+    const fundo = document.createElement("div"); fundo.className = "visualizador";
+    const caixa = document.createElement("div"); caixa.className = "modal-caixa";
+    const t1 = document.createElement("p"); t1.className = "destaque-texto"; t1.textContent = "Você fez " + pontos + " pontos! Escolha 3 letras para aparecer no ranking:";
+    const campo = document.createElement("input"); campo.type = "text"; campo.maxLength = 3; campo.autocomplete = "off";
+    const erro = document.createElement("p"); erro.className = "erro-texto";
+    const salvar = criarBotao("Salvar", async () => {
+      const v = apelidoValido(campo.value, bloqueadas);
+      if (!v.ok) { erro.textContent = v.motivo; return; }
+      try { await comTempo(salvarApelido(ALUNO_ATUAL, ALUNO_TURMA, v.apelido), 6000); } catch (e) {}
+      fundo.remove();
+      resolver(v.apelido);
+    }, false, { semSom: true });
+    const agora = criarBotao("Agora não", () => { APELIDO_RECUSADO = true; fundo.remove(); resolver(null); });
+    caixa.appendChild(t1); caixa.appendChild(campo); caixa.appendChild(erro); caixa.appendChild(salvar); caixa.appendChild(agora);
+    fundo.appendChild(caixa);
+    document.body.appendChild(fundo);
+    setTimeout(() => { try { campo.focus(); } catch (e) {} }, 50);
+  });
+}
+
+async function telaRanking(jogoId, titulo, origem, estado) {
+  const corpo = cabecalho("Ranking: " + titulo);
+  const st = estado || { escopo: ALUNO_TURMA ? "turma" : "escola", periodo: "semana" };
+  const aviso = document.createElement("p"); aviso.className = "rodape-dica"; aviso.textContent = "carregando ranking..."; corpo.appendChild(aviso);
+  const lista = document.createElement("div"); corpo.appendChild(lista);
+  const botoes = document.createElement("div"); corpo.appendChild(botoes);
+  const voltar = criarBotao("Voltar", () => telaMinijogos(origem));
+  const recarregar = (novo) => telaRanking(jogoId, titulo, origem, Object.assign({}, st, novo));
+  if (!window.firebasePronto) { aviso.className = "erro-texto"; aviso.textContent = "Ranking indisponível sem conexão com o servidor."; botoes.appendChild(voltar); return; }
+  let dados;
+  try { dados = await comTempo(carregarRanking(jogoId), 10000); if (dados === "pendente") throw new Error("demorou"); }
+  catch (e) {
+    aviso.className = "erro-texto"; aviso.textContent = "Não consegui carregar o ranking. Verifique a internet.";
+    botoes.appendChild(criarBotao("Tentar de novo", () => recarregar({}))); botoes.appendChild(voltar); return;
+  }
+  const todos = montarRanking(dados.recordes, dados.apelidos, { escopo: st.escopo, turma: ALUNO_TURMA, periodo: st.periodo });
+  aviso.textContent = (st.escopo === "turma" ? "Minha turma" : "Toda a escola") + " | " + (st.periodo === "semana" ? "Esta semana (" + semanaAtual() + ")" : "De todos os tempos");
+  const meuId = ALUNO_ATUAL ? idSessao(ALUNO_ATUAL) : null;
+  const topo = todos.slice(0, 10);
+  if (!todos.length) { const p = document.createElement("p"); p.textContent = "Ninguém no ranking ainda. Seja o primeiro!"; lista.appendChild(p); }
+  const linha = (x) => { const d = document.createElement("div"); d.className = "linha-ranking" + (x.idAluno === meuId ? " minha" : ""); d.textContent = (x.idAluno === meuId ? ">" : " ") + linhaRanking(x.posicao, x.apelido, x.pontos); lista.appendChild(d); };
+  topo.forEach(linha);
+  const eu = todos.find(x => x.idAluno === meuId);
+  if (eu && eu.posicao > 10) { const p = document.createElement("div"); p.className = "linha-ranking"; p.textContent = "   ..."; lista.appendChild(p); linha(eu); }
+  botoes.appendChild(criarBotao(st.escopo === "turma" ? "Ver a escola toda" : "Ver só a minha turma", () => recarregar({ escopo: st.escopo === "turma" ? "escola" : "turma" })));
+  botoes.appendChild(criarBotao(st.periodo === "semana" ? "Ver de todos os tempos" : "Ver só esta semana", () => recarregar({ periodo: st.periodo === "semana" ? "sempre" : "semana" })));
+  botoes.appendChild(voltar);
+}
+
 async function telaMinijogos(origem) {
   pararJogoAtual();
   const corpo = cabecalho("Minijogos");
@@ -1082,7 +1254,10 @@ async function telaMinijogos(origem) {
     itens = (await buscarLista("minijogos/lista.txt")).map(l => { const p = l.split(" - "); return { id: p[0].trim(), titulo: (p[1] || p[0]).trim() }; });
   } catch (e) {}
   if (!itens.length) await digitarParagrafo(corpo, "Nenhum minijogo disponível.", "erro-texto");
-  for (const it of itens) corpo.appendChild(criarBotao('<span class="rotulo">›</span>' + it.titulo, () => abrirMinijogo(it.id, origem)));
+  for (const it of itens) {
+    corpo.appendChild(criarBotao('<span class="rotulo">›</span>' + it.titulo, () => abrirMinijogo(it.id, origem)));
+    corpo.appendChild(criarBotao('<span class="rotulo">#</span>Ranking: ' + it.titulo, () => telaRanking(it.id, it.titulo, origem)));
+  }
   corpo.appendChild(criarBotao("Voltar", () => { if (origem === "espera") telaEspera(); else telaMenu(); }));
 }
 
@@ -1171,12 +1346,13 @@ function telaJogo(def, origem) {
     intervalo: (ms) => { J.ms = ms; religar(); },
     somPonto: () => tocarTom(880, 0.05),
     somFim: () => somErro(),
-    fimDeJogo: (msg) => { J.fim = true; clearInterval(J.timer); mostrarAviso(msg || "FIM DE JOGO - toque A"); },
+    fimDeJogo: (msg) => { J.fim = true; clearInterval(J.timer); mostrarAviso(msg || "FIM DE JOGO - toque A"); aoFimDeJogo(def, J.pontos).catch(() => {}); },
   };
   const iniciarPartida = () => {
     J.fim = false; J.pausado = false; J.pontos = 0; J.ms = 200;
     esconderAviso(); placarAtual();
     try { J.estado = def.novo(api); } catch (e) { falhou(e); return; }
+    J.ajustar();
     religar();
   };
   const alternarPausa = () => {
@@ -1193,6 +1369,7 @@ function telaJogo(def, origem) {
   }
 
   J.teclado = (ev) => {
+    if (ev.target && ev.target.tagName === "INPUT") return;
     const mapa = { ArrowUp: "cima", w: "cima", ArrowDown: "baixo", s: "baixo", ArrowLeft: "esq", ArrowLeft2: "esq", a: "esq", ArrowRight: "dir", d: "dir", z: "a", x: "b", " ": "pausa", p: "pausa" };
     const t = mapa[ev.key];
     if (t) { if (ev.preventDefault) ev.preventDefault(); aperta(t); }
@@ -1201,9 +1378,14 @@ function telaJogo(def, origem) {
   J.ajustar = () => {
     const larg = (moldura.clientWidth || 340) - 20;
     const altDisp = Math.max(120, (window.innerHeight || 640) - 400);
-    const tam = Math.floor(Math.min(larg / (def.colunas * 0.6), altDisp / (def.linhas * 1.15), 24) * 10) / 10;
+    const m = medirFonte(moldura);
+    let tam = Math.floor(Math.min(larg / (def.colunas * m.rw), altDisp / (def.linhas * m.rh), 24) * 10) / 10;
     pre.style.fontSize = tam + "px";
-    pre.style.height = Math.ceil(def.linhas * 1.15 * tam) + "px";
+    pre.style.height = Math.ceil(def.linhas * m.rh * tam) + "px";
+    for (let k = 0; k < 8 && tam > 4 && pre.scrollWidth > pre.clientWidth + 1; k++) {
+      tam = Math.floor(tam * 0.95 * 10) / 10;
+      pre.style.fontSize = tam + "px";
+    }
   };
   document.addEventListener("keydown", J.teclado);
   document.addEventListener("visibilitychange", J.visib);
@@ -1241,6 +1423,7 @@ function telaJogo(def, origem) {
     pintarSinal(false, false);
   }
   iniciarPartida();
+  lerRecordePessoal(def.id).then(r => { if (JOGO === J && r > J.recorde) { J.recorde = r; placarAtual(); } }).catch(() => {});
 }
 
 async function salaBloqueada() {
