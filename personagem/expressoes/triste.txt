@@ -2,26 +2,26 @@
 ;; Cada [quadro] é um desenho; [velocidade N] = milissegundos por quadro. Todos os quadros devem ter o mesmo tamanho.
 [velocidade 450]
 [quadro]
- .-""-.
+ \\||//
 /)    (\
-( T  T )
+( T \T )
  \  n /
   )--(
 [quadro]
- .-""-.
+ \\||//
 /)    (\
-( t  t )
+( t \t )
  \  n /
   )--(
 [quadro]
- .-""-.
+ \\||//
 /)    (\
-( T  T )
+( T \T )
  \  ^ /
   )--(
 [quadro]
- .-""-.
+ \\||//
 /)    (\
-( t  t )
+( t \t )
  \  n /
   )--(
