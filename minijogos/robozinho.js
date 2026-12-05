@@ -1,14 +1,20 @@
 // Minijogo: Robozinho (ASCII) - corrida no estilo do dinossauro do Chrome.
 // Pular (cima ou A) para passar por muros e pedras; abaixar (baixo ou B) para passar por drones.
+// Progressão: começa devagar e só com pedras; a cada 10 pontos sobe um nível (mais velocidade e obstáculos novos).
 (function () {
   const COLS = 36, LIN = 12, PISO = LIN - 2, RX = 4;
   const SALTO = [1, 3, 4, 5, 5, 5, 4, 3, 2, 1];
   const aleat = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+  const nivelDe = (pts) => Math.floor(pts / 10);
+  const ritmoDe = (nivel) => Math.max(55, 170 - 7 * nivel);
 
-  function novoObstaculo() {
-    const r = Math.random();
-    if (r < 0.35) return { tipo: "drone", x: COLS, w: 3, top: PISO - 2, bottom: PISO - 2 };
-    if (r < 0.7) { const h = aleat(2, 3); return { tipo: "muro", x: COLS, w: 2, top: PISO - h + 1, bottom: PISO }; }
+  function novoObstaculo(nivel) {
+    const tipos = ["pedra"];
+    if (nivel >= 2) tipos.push("muro");
+    if (nivel >= 3) tipos.push("drone");
+    const tipo = tipos[Math.floor(Math.random() * tipos.length)];
+    if (tipo === "drone") return { tipo, x: COLS, w: 3, top: PISO - 2, bottom: PISO - 2 };
+    if (tipo === "muro") { const h = nivel >= 5 ? aleat(2, 3) : 2; return { tipo, x: COLS, w: 2, top: PISO - h + 1, bottom: PISO }; }
     return { tipo: "pedra", x: COLS, w: 3, top: PISO, bottom: PISO };
   }
 
@@ -30,6 +36,7 @@
         if (cx >= 0 && cx < COLS && y >= 0 && y < LIN && s[k] !== " ") g[y][cx] = s[k];
       }
     };
+    poe(COLS - 6, 0, "NV " + (e.nivel + 1));
     for (const o of e.obst) {
       if (o.tipo === "drone") poe(o.x, o.top, e.dist % 2 ? "<o>" : ">o<");
       else if (o.tipo === "pedra") poe(o.x, PISO, "/^\\");
@@ -56,7 +63,7 @@
     botoes: { a: "Pular", b: "Abaixar" },
 
     novo(api) {
-      const e = { dist: 0, salto: null, agacha: 0, obst: [], falta: 20, pts: 0, ritmo: 95 };
+      const e = { dist: 0, salto: null, agacha: 0, obst: [], falta: 20, pts: 0, nivel: 0, ritmo: ritmoDe(0) };
       api.pontos(0);
       api.intervalo(e.ritmo);
       desenhar(e, api, false);
@@ -74,15 +81,17 @@
 
     passo(e, api) {
       e.dist++;
+      const pts = Math.floor(e.dist / 4);
+      e.nivel = nivelDe(pts);
       if (e.salto !== null) { e.salto++; if (e.salto >= SALTO.length) e.salto = null; }
       if (e.agacha > 0) e.agacha--;
       for (const o of e.obst) o.x -= 1;
       e.obst = e.obst.filter(o => o.x + o.w > 0);
       e.falta--;
       if (e.falta <= 0) {
-        const o = novoObstaculo();
+        const o = novoObstaculo(e.nivel);
         e.obst.push(o);
-        const folga = Math.max(11, 15 - Math.floor(e.dist / 250));
+        const folga = Math.max(11, 17 - Math.floor(e.nivel / 2));
         e.falta = o.w + aleat(folga, folga + 12);
       }
       if (e.obst.some(o => bate(retRobo(e), o))) {
@@ -91,9 +100,8 @@
         api.fimDeJogo("FIM DE JOGO - toque A");
         return;
       }
-      const pts = Math.floor(e.dist / 4);
       if (pts !== e.pts) { e.pts = pts; api.pontos(pts); if (pts % 25 === 0) api.somPonto(); }
-      const ritmo = Math.max(55, 95 - Math.floor(e.dist / 60));
+      const ritmo = ritmoDe(e.nivel);
       if (ritmo !== e.ritmo) { e.ritmo = ritmo; api.intervalo(ritmo); }
       desenhar(e, api, false);
     },
