@@ -10,7 +10,7 @@ window.telaProfessor = function () {
   corpo.appendChild(criarBotao("Sair do painel", telaLogin));
   const versao = document.createElement("p");
   versao.className = "rodape-dica";
-  versao.textContent = "painel v15 (ranking)";
+  versao.textContent = "painel v16 (prazo e progressão)";
   corpo.appendChild(versao);
 };
 
@@ -59,6 +59,7 @@ async function profConfigQuiz(nome, cfgEmEdicao) {
   }
   ciclo("Tempo por questão", "tempo", [0, 15, 30, 45, 60, 90, 120], v => v ? v + "s" : "Livre");
   ciclo("Se o aluno sair no meio", "retomar", ["auto", "liberacao"], v => v === "liberacao" ? "Só com a minha liberação" : "Retoma sozinho");
+  ciclo("Prazo para voltar sozinho", "prazoRetomar", [0, 2, 5, 10, 15, 30], v => v ? v + " min" : "Sem prazo");
   if (cfg.modo === "desafio") {
     ciclo("Pontos por acerto", "ganho", [0.5, 1, 2, 5], v => "+" + v);
     ciclo("Pontos por erro", "perda", [0, 0.5, 1, 2, 5], v => "-" + v);
