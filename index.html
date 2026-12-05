@@ -69,7 +69,8 @@
   .dpad { display: grid; grid-template-columns: repeat(3, 52px); grid-template-rows: repeat(3, 52px); gap: 4px; }
   .btn-jogo { background: var(--fundo-caixa); border: 1px solid var(--destaque); color: var(--destaque); font-family: inherit; font-size: 18px; touch-action: manipulation; border-radius: 6px; }
   .btn-jogo:active { background: var(--destaque); color: var(--fundo); }
-  .linha-ranking { white-space: pre; font-size: 15px; line-height: 1.7; color: var(--texto); }
+  .linha-ranking { white-space: pre; line-height: 1.7; color: var(--texto); }
+  .nome-fraco { opacity: 0.45; }
   .linha-ranking.minha { color: var(--destaque); font-weight: bold; }
   .modal-caixa { max-width: 360px; margin: 18vh auto 0; background: var(--fundo-caixa); border: 2px solid var(--destaque); padding: 14px; }
   .modal-caixa input { text-transform: uppercase; text-align: center; letter-spacing: 8px; font-size: 22px; }
@@ -1180,6 +1181,15 @@ function montarRanking(recordes, apelidos, op) {
   return linhas;
 }
 
+function nomeCurto(aluno) {
+  const particulas = ["da", "de", "do", "dos", "das", "e"];
+  const toks = String(aluno || "").trim().split(/\s+/).filter(Boolean).map(t => t.charAt(0).toUpperCase() + t.slice(1).toLowerCase());
+  if (!toks.length) return "";
+  const segundo = toks.slice(1).find(t => !particulas.includes(t.toLowerCase()));
+  const nome = segundo ? toks[0] + " " + segundo : toks[0];
+  return nome.length > 14 ? nome.slice(0, 13) + "…" : nome;
+}
+
 function linhaRanking(pos, apelido, pontos) {
   const esq = String(pos).padStart(2, " ") + "  " + apelido + " ";
   const dir = " " + String(pontos).padStart(6, " ");
@@ -1237,7 +1247,17 @@ async function telaRanking(jogoId, titulo, origem, estado) {
   const meuId = ALUNO_ATUAL ? idSessao(ALUNO_ATUAL) : null;
   const topo = todos.slice(0, 10);
   if (!todos.length) { const p = document.createElement("p"); p.textContent = "Ninguém no ranking ainda. Seja o primeiro!"; lista.appendChild(p); }
-  const linha = (x) => { const d = document.createElement("div"); d.className = "linha-ranking" + (x.idAluno === meuId ? " minha" : ""); d.textContent = (x.idAluno === meuId ? ">" : " ") + linhaRanking(x.posicao, x.apelido, x.pontos); lista.appendChild(d); };
+  const mf = medirFonte(lista);
+  lista.style.fontSize = Math.max(8, Math.min(15, Math.floor((lista.clientWidth || 320) / (36 * mf.rw) * 10) / 10)) + "px";
+  const linha = (x) => {
+    const d = document.createElement("div");
+    d.className = "linha-ranking" + (x.idAluno === meuId ? " minha" : "");
+    const a = document.createElement("span"); a.textContent = (x.idAluno === meuId ? ">" : " ") + String(x.posicao).padStart(2, " ") + " " + x.apelido + " ";
+    const n = document.createElement("span"); n.className = "nome-fraco"; n.textContent = nomeCurto(x.aluno).padEnd(14, " ") + " ";
+    const p = document.createElement("span"); p.textContent = ".".repeat(6) + " " + String(x.pontos).padStart(6, " ");
+    d.appendChild(a); d.appendChild(n); d.appendChild(p);
+    lista.appendChild(d);
+  };
   topo.forEach(linha);
   const eu = todos.find(x => x.idAluno === meuId);
   if (eu && eu.posicao > 10) { const p = document.createElement("div"); p.className = "linha-ranking"; p.textContent = "   ..."; lista.appendChild(p); linha(eu); }
@@ -1636,14 +1656,18 @@ async function telaCategorias() {
       if (await salaBloqueada()) { telaEspera(); return; }
       if (ALUNO_REGISTRA) {
         const feito = await jaRespondeuQuiz(nome, ALUNO_ATUAL);
+        let prazoVencido = 0;
         if (feito === "andamento") {
           const dados = await lerTentativa(nome, ALUNO_ATUAL);
           const cfgQ = await carregarConfigQuiz(nome);
-          if (dados && (cfgQ.retomar !== "liberacao" || dados.liberadoRetomar === true)) { telaQuiz(arquivo, { retomar: dados }); return; }
+          const ultima = dados && dados.data ? new Date(dados.data).getTime() : 0;
+          const dentroDoPrazo = !cfgQ.prazoRetomar || (Date.now() - ultima) <= cfgQ.prazoRetomar * 60000;
+          if (dados && ((cfgQ.retomar !== "liberacao" && dentroDoPrazo) || dados.liberadoRetomar === true)) { telaQuiz(arquivo, { retomar: dados }); return; }
+          if (dados && cfgQ.retomar !== "liberacao" && !dentroDoPrazo) prazoVencido = cfgQ.prazoRetomar;
         }
         if (feito) {
           const avisoCorpo = cabecalho("Categorias");
-          await digitarParagrafo(avisoCorpo, feito === "andamento" ? "Você saiu antes de terminar este quiz." : "Você já concluiu este quiz.", "erro-texto");
+          await digitarParagrafo(avisoCorpo, feito === "andamento" ? (prazoVencido ? "O prazo para voltar sozinho (" + prazoVencido + " min) acabou." : "Você saiu antes de terminar este quiz.") : "Você já concluiu este quiz.", "erro-texto");
           await digitarParagrafo(avisoCorpo, feito === "andamento" ? "Peça ao professor para liberar a continuação e toque no quiz de novo." : "Fale com seu professor se precisar refazer.");
           avisoCorpo.appendChild(criarBotao("Voltar", telaCategorias));
           return;
@@ -1655,7 +1679,7 @@ async function telaCategorias() {
   corpo.appendChild(criarBotao("Voltar", telaMenu));
 }
 
-const CONFIG_PADRAO = { ordem: "aleatoria", pontuacao: "dez", tempo: 0, modo: "normal", ganho: 1, perda: 1, meta: 10, retomar: "auto" };
+const CONFIG_PADRAO = { ordem: "aleatoria", pontuacao: "dez", tempo: 0, modo: "normal", ganho: 1, perda: 1, meta: 10, retomar: "auto", prazoRetomar: 10 };
 
 async function carregarConfigQuiz(nome) {
   const cfg = Object.assign({}, CONFIG_PADRAO);
