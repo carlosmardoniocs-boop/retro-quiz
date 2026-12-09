@@ -7,10 +7,12 @@ window.telaProfessor = function () {
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Acompanhar turma', profEscolherTurma));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Gerar planilha', profEscolherTurmaPlanilha));
   corpo.appendChild(criarBotao('<span class="rotulo">›</span>Ranking dos minijogos', profRanking));
+  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Diagnóstico do sistema', profDiagnostico));
+  corpo.appendChild(criarBotao('<span class="rotulo">›</span>Erros recentes', profErros));
   corpo.appendChild(criarBotao("Sair do painel", telaLogin));
   const versao = document.createElement("p");
   versao.className = "rodape-dica";
-  versao.textContent = "painel v16 (prazo e progressão)";
+  versao.textContent = "painel v18 (diagnóstico e erros)";
   corpo.appendChild(versao);
 };
 
@@ -592,6 +594,155 @@ async function profRankingJogo(jogo) {
       catch (e) { zerar.textContent = "Não consegui zerar" + profMotivoErro(e); }
     }, false, { semSom: true });
     corpo.appendChild(zerar);
+  }
+  corpo.appendChild(voltar);
+}
+
+
+// ===== ETAPA 18: DIAGNÓSTICO DO SISTEMA E ERROS RECENTES =====
+
+function profVerificarQuiz(texto) {
+  const qs = carregarQuestoes(texto);
+  const problemas = [];
+  const imagens = [];
+  const itens = (texto.match(/^\s*ITEM:/gm) || []).length;
+  const respostas = (texto.match(/^\s*RESPOSTA:/gm) || []).length;
+  if (respostas !== itens) problemas.push("o arquivo tem " + itens + " ITEM: e " + respostas + " RESPOSTA: (falta alguma?)");
+  const vistos = new Set();
+  qs.forEach((q, i) => {
+    const n = i + 1;
+    const alts = q.alternativas;
+    if (!q.item.trim()) problemas.push("Questão " + n + ": sem enunciado (ITEM)");
+    if (alts.length < 2) problemas.push("Questão " + n + ": menos de 2 alternativas");
+    if (alts.length > 5) problemas.push("Questão " + n + ": mais de 5 alternativas");
+    const r = normalizarAlternativa(q.resposta);
+    if (!r || +r > alts.length) problemas.push("Questão " + n + ": RESPOSTA inválida (" + JSON.stringify(q.resposta) + ")");
+    if (q.textos.length > 1) problemas.push("Questão " + n + ": mais de um TEXTO (falta ===?)");
+    const textos = alts.map(a => a.texto.trim().toLowerCase());
+    if (new Set(textos).size < textos.length) problemas.push("Questão " + n + ": alternativas repetidas");
+    const chave = (q.textos[0] || "").slice(0, 80) + "##" + q.item.trim();
+    if (vistos.has(chave)) problemas.push("Questão " + n + ": igual a outra (mesmo texto e enunciado)");
+    vistos.add(chave);
+    for (const bloco of q.textos.concat(q.explicacao ? [q.explicacao] : [])) {
+      for (const l of bloco.split("\n")) { const m = l.trim().match(RE_IMAGEM); if (m) imagens.push(m[1].split("|")[0].trim()); }
+    }
+  });
+  return { total: qs.length, problemas, imagens: [...new Set(imagens)] };
+}
+
+async function profDiagnostico() {
+  const corpo = cabecalho("Diagnóstico");
+  const relatorio = [];
+  const area = document.createElement("div");
+  corpo.appendChild(area);
+  const status = document.createElement("p");
+  status.className = "rodape-dica";
+  status.textContent = "verificando...";
+  corpo.appendChild(status);
+  const add = (texto, classe) => {
+    relatorio.push(texto);
+    const p = document.createElement("p");
+    if (classe) p.className = classe;
+    p.textContent = texto;
+    p.style.margin = "0 0 6px";
+    area.appendChild(p);
+  };
+  const ok = (t) => add("✔ " + t, "destaque-texto");
+  const ruim = (t) => add("✘ " + t, "erro-texto");
+  const aten = (t) => add("⚠ " + t);
+  const existe = async (caminho) => { try { const r = await fetch(caminho, { method: "HEAD", cache: "no-store" }); return r.ok; } catch (e) { return false; } };
+  const limite = (ms) => new Promise((_, rej) => setTimeout(() => rej(new Error("demorou mais de " + ms / 1000 + " s")), ms));
+
+  add("RETRO QUIZ v" + VERSAO_APP + " | " + new Date().toLocaleString("pt-BR"), "rodape-dica");
+  relatorio.push(String(typeof navigator !== "undefined" ? navigator.userAgent : "").slice(0, 120));
+
+  // 1) Firebase
+  const t0 = Date.now();
+  try {
+    const fs = await import(PROF_FS_URL);
+    const ref = fs.doc(window.firestoreDB, "configuracoes", "_diagnostico");
+    await Promise.race([fs.setDoc(ref, { quando: new Date().toISOString() }), limite(8000)]);
+    await Promise.race([fs.getDoc(ref), limite(8000)]);
+    ok("Firebase: leitura e gravação funcionando (" + (Date.now() - t0) + " ms)");
+  } catch (e) { ruim("Firebase falhou" + profMotivoErro(e) + " (" + (e && e.message) + ")"); }
+
+  // 2) arquivos essenciais
+  const essenciais = [["telas/intro.txt", "introdução", false], ["telas/creditos.txt", "créditos", false], ["turmas/turmas.txt", "lista de turmas", true], ["perguntas/lista.txt", "lista de quizzes", true], ["personagem/falas.txt", "falas do personagem", false], ["minijogos/lista.txt", "lista de minijogos", false], ["trilhas/lista.txt", "lista de trilhas", false], ["ranking/bloqueadas.txt", "apelidos bloqueados", false]];
+  for (const [caminho, nome, obrigatorio] of essenciais) {
+    if (await existe(caminho)) ok(caminho + " (" + nome + ")");
+    else if (obrigatorio) ruim(caminho + " não encontrado (" + nome + ")");
+    else aten(caminho + " ausente (" + nome + ", opcional)");
+  }
+
+  // 3) turmas e alunos
+  try {
+    const turmas = await carregarTurmasCache();
+    for (const t of turmas) {
+      if (!t.arquivo) { ok("Turma/entrada '" + t.titulo + "': acesso direto"); continue; }
+      const roster = await carregarRoster(t.arquivo);
+      if (!roster.length) { ruim("Turma '" + t.titulo + "': arquivo " + t.arquivo + " vazio ou ausente"); continue; }
+      const nomes = roster.map(a => a.nome.toLowerCase());
+      const repetidos = nomes.filter((n, i) => nomes.indexOf(n) !== i);
+      if (repetidos.length) aten("Turma '" + t.titulo + "': " + roster.length + " alunos, nome repetido: " + [...new Set(repetidos)].join(", "));
+      else ok("Turma '" + t.titulo + "': " + roster.length + " alunos");
+    }
+  } catch (e) { ruim("Não consegui ler as turmas"); }
+
+  // 4) quizzes
+  let arquivos = [];
+  try { arquivos = await buscarLista("perguntas/lista.txt"); } catch (e) {}
+  for (const arq of arquivos) {
+    let texto;
+    try { texto = await buscarTexto("perguntas/" + arq); } catch (e) { ruim("Quiz " + arq + ": arquivo não encontrado"); continue; }
+    const r = profVerificarQuiz(texto);
+    for (const img of r.imagens) if (!(await existe("imagens/" + img))) r.problemas.push("imagem não encontrada: imagens/" + img);
+    if (!r.total) { ruim("Quiz " + arq + ": nenhuma questão lida"); continue; }
+    if (r.problemas.length) { aten("Quiz " + arq + ": " + r.total + " questões, " + r.problemas.length + " problema(s)"); r.problemas.slice(0, 8).forEach(p => add("      - " + p, "erro-texto")); }
+    else ok("Quiz " + arq + ": " + r.total + " questões, sem problemas");
+  }
+
+  // 5) minijogos e trilhas
+  try {
+    for (const l of await buscarLista("minijogos/lista.txt")) { const id = l.split(" - ")[0].trim(); if (await existe("minijogos/" + id + ".js")) ok("Minijogo " + id); else ruim("Minijogo " + id + ": arquivo minijogos/" + id + ".js não encontrado"); }
+  } catch (e) {}
+  try {
+    for (const nome of await buscarLista("trilhas/lista.txt")) { if (await existe("trilhas/" + nome)) ok("Trilha " + nome); else ruim("Trilha " + nome + ": arquivo não encontrado"); }
+  } catch (e) {}
+
+  const problemas = relatorio.filter(l => l.startsWith("✘")).length, avisos = relatorio.filter(l => l.startsWith("⚠")).length;
+  status.className = problemas ? "erro-texto" : "destaque-texto";
+  status.textContent = problemas ? problemas + " problema(s) para corrigir e " + avisos + " aviso(s)." : (avisos ? "Tudo funcionando, com " + avisos + " aviso(s)." : "Tudo funcionando.");
+  const copiar = criarBotao("Copiar relatório", async () => {
+    try { await navigator.clipboard.writeText(relatorio.join("\n")); copiar.textContent = "Relatório copiado ✓"; } catch (e) { copiar.textContent = "Não consegui copiar"; }
+  }, false, { semSom: true });
+  corpo.appendChild(copiar);
+  corpo.appendChild(criarBotao("Verificar de novo", profDiagnostico));
+  corpo.appendChild(criarBotao("Voltar", window.telaProfessor));
+}
+
+async function profErros() {
+  const corpo = cabecalho("Erros recentes");
+  const voltar = criarBotao("Voltar", window.telaProfessor);
+  const fs = await import(PROF_FS_URL);
+  const db = window.firestoreDB;
+  const lista = [];
+  try { const snap = await fs.getDocs(fs.collection(db, "erros")); snap.forEach(d => lista.push(Object.assign({ id: d.id }, d.data()))); }
+  catch (e) { await digitarParagrafo(corpo, "Não consegui carregar" + profMotivoErro(e), "erro-texto"); corpo.appendChild(voltar); return; }
+  lista.sort((a, b) => String(b.quando).localeCompare(String(a.quando)));
+  const quando = (q) => { try { return new Date(q).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }); } catch (e) { return String(q); } };
+  const linhas = lista.slice(0, 40).map(e => quando(e.quando) + " | " + (e.aluno || "?") + " (" + (e.turma || "?") + ") | v" + (e.versao || "?") + " | tela: " + (e.tela || "?") + " | " + (e.msg || ""));
+  if (!lista.length) await digitarParagrafo(corpo, "Nenhum erro registrado. Tudo certo por enquanto.", "destaque-texto");
+  for (const l of linhas) { const p = document.createElement("p"); p.textContent = l; p.style.margin = "0 0 8px"; p.style.fontSize = "13px"; corpo.appendChild(p); }
+  if (lista.length) {
+    const copiar = criarBotao("Copiar erros", async () => { try { await navigator.clipboard.writeText(linhas.join("\n")); copiar.textContent = "Copiado ✓"; } catch (e) { copiar.textContent = "Não consegui copiar"; } }, false, { semSom: true });
+    corpo.appendChild(copiar);
+    let armado = false;
+    const apagar = criarBotao("Apagar todos os erros", async () => {
+      if (!armado) { armado = true; apagar.textContent = "Toque de novo para APAGAR TODOS"; return; }
+      try { for (const e of lista) await fs.deleteDoc(fs.doc(db, "erros", e.id)); apagar.textContent = "Erros apagados ✓"; }
+      catch (e) { apagar.textContent = "Não consegui apagar" + profMotivoErro(e); }
+    }, false, { semSom: true });
+    corpo.appendChild(apagar);
   }
   corpo.appendChild(voltar);
 }
