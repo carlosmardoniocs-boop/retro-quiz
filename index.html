@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0b0f0d">
 <title>RETRO QUIZ</title>
 <style>
   :root {
@@ -11,7 +12,14 @@
     padding-bottom: env(safe-area-inset-bottom, 0px);
   }
   * { box-sizing: border-box; }
-  html { scroll-padding-top: env(safe-area-inset-top, 0px); }
+  html { scroll-padding-top: env(safe-area-inset-top, 0px); overscroll-behavior-y: contain; -webkit-tap-highlight-color: transparent; }
+  button, .opcao, .sinal, .voltar-jogo, .btn-jogo { touch-action: manipulation; -webkit-user-select: none; user-select: none; }
+  .corpo { animation: entrar 0.18s ease-out; }
+  @keyframes entrar { from { opacity: 0; transform: translateY(4px); } to { opacity: 1; transform: none; } }
+  button:focus-visible, input:focus-visible { outline: 2px solid var(--destaque); outline-offset: 2px; }
+  .opcao:active { transform: scale(0.99); }
+  .falha-app { position: fixed; left: 12px; right: 12px; bottom: 18px; z-index: 70; background: var(--fundo-caixa); border: 2px solid var(--erro); color: var(--texto); padding: 10px 12px; font-size: 14px; }
+  @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 
   body.tema-fosforo { --fundo:#0b0f0d; --fundo-caixa:#0f1512; --linha:#1f3d2a; --texto:#8fd7a8; --destaque:#4dff88; --erro:#ff6b6b; }
   body.tema-ambar   { --fundo:#140d04; --fundo-caixa:#1d1407; --linha:#5a3c12; --texto:#d99a3f; --destaque:#ffb000; --erro:#ff7a5c; }
@@ -164,6 +172,61 @@
 
 <script>
 const NOME_JOGO = "RETRO QUIZ";
+const VERSAO_APP = "2026.12.05";
+let TELA_ATUAL = "";
+
+// ---- registro de erros: guarda no Firebase (coleção erros) para o professor ver em "Erros recentes"
+let ERROS_ENVIADOS = 0;
+const ERROS_VISTOS = new Set();
+const IGNORAR_ERRO = /offline|network|Failed to fetch|ResizeObserver|AbortError|NotAllowedError|play\(\)|Load failed/i;
+
+function registrarErro(origem, erro) {
+  try {
+    const msg = String((erro && erro.message) || erro || "").slice(0, 300);
+    if (ERROS_VISTOS.has(msg) || ERROS_ENVIADOS >= 5) return;
+    ERROS_VISTOS.add(msg);
+    ERROS_ENVIADOS++;
+    if (!window.firebasePronto) return;
+    const id = Date.now() + "_" + Math.random().toString(36).slice(2, 7);
+    window.firestoreSetDoc(window.firestoreDoc(window.firestoreDB, "erros", id), {
+      quando: new Date().toISOString(), versao: VERSAO_APP, origem, msg,
+      pilha: String((erro && erro.stack) || "").slice(0, 600),
+      aluno: (typeof ALUNO_ATUAL !== "undefined" && ALUNO_ATUAL) || "", turma: (typeof ALUNO_TURMA !== "undefined" && ALUNO_TURMA) || "",
+      tela: TELA_ATUAL, aparelho: String(navigator.userAgent || "").slice(0, 160),
+    }).catch(() => {});
+  } catch (e) {}
+}
+
+function mostrarFalha() {
+  try {
+    if (document.getElementById("falha-app")) return;
+    const el = document.createElement("div");
+    el.id = "falha-app";
+    el.className = "falha-app";
+    const t = document.createElement("div");
+    t.textContent = "Algo não saiu como esperado. O problema foi registrado.";
+    const voltar = document.createElement("button");
+    voltar.className = "opcao";
+    voltar.textContent = "Voltar ao menu";
+    voltar.onclick = () => { el.remove(); try { if (ALUNO_ATUAL) telaMenu(); else telaLogin(); } catch (e) { location.reload(); } };
+    const fechar = document.createElement("button");
+    fechar.className = "opcao";
+    fechar.textContent = "Fechar";
+    fechar.onclick = () => el.remove();
+    el.appendChild(t); el.appendChild(voltar); el.appendChild(fechar);
+    document.body.appendChild(el);
+    setTimeout(() => { try { el.remove(); } catch (e) {} }, 12000);
+  } catch (e) {}
+}
+
+function tratarErro(origem, erro) {
+  const msg = String((erro && erro.message) || erro || "");
+  if (IGNORAR_ERRO.test(msg)) return;
+  registrarErro(origem, erro);
+  mostrarFalha();
+}
+window.addEventListener("error", ev => tratarErro("erro", ev.error || ev.message));
+window.addEventListener("unhandledrejection", ev => tratarErro("promessa", ev.reason));
 const LARGURA = 38;
 
 const CONFIG = { velocidade: 18, velocidadeChave: "media", tema: "fosforo", som: true, onda: "square", volumeTrilha: "medio", personagem: true };
@@ -190,6 +253,9 @@ const VELOCIDADES = [
 function aplicarTema(chave) {
   CONFIG.tema = chave;
   document.body.className = "tema-" + chave;
+  const cor = { fosforo: "#0b0f0d", ambar: "#140d04", dos: "#050f4d" }[chave];
+  const meta = document.querySelector && document.querySelector('meta[name="theme-color"]');
+  if (meta && cor) meta.setAttribute("content", cor);
 }
 
 // ================= SOM (Web Audio API - sem nenhum arquivo de áudio) =================
@@ -568,6 +634,7 @@ function linhaOrnamento(caractere) {
 }
 
 function cabecalho(titulo) {
+  TELA_ATUAL = titulo;
   PULAR_TELA = false;
   armarSkip();
   const tela = document.getElementById("tela");
@@ -1527,6 +1594,10 @@ async function telaMenu() {
     sair: () => criarBotao('<span class="rotulo">›</span>Trocar de usuário', sairDaSessao),
   };
   for (const chave of await ordemDoMenu()) corpo.appendChild(itens[chave]());
+  const ver = document.createElement("p");
+  ver.className = "rodape-dica";
+  ver.textContent = NOME_JOGO + " v" + VERSAO_APP;
+  corpo.appendChild(ver);
 }
 
 async function telaConfiguracoes() {
